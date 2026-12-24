@@ -10,5 +10,5 @@ fn main() {
         .status()
         .expect("glslc (package shaderc) is needed to build");
     assert!(status.success(), "shader compilation failed");
-    cc::Build::new().file("src/nvenc.c").warnings(true).compile("sky_nvenc");
+    cc::Build::new().file("src/nvenc.c").warnings(true).compile("beam_nvenc");
 }

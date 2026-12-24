@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>What to ask the host for.</summary>
 /// <param name="Visit">Random name of this stream, by which the host knows it when it comes back.</param>
@@ -148,7 +148,7 @@ public sealed record HostAddress(string Host, int Port) {
     if (text.Length == 0 || text.Any(char.IsWhiteSpace)) return null;
     // An unknown scheme keeps "no port given" apart from the default port of https.
     var rest = text.Contains("://") ? text[(text.IndexOf("://", StringComparison.Ordinal) + 3)..] : text;
-    if (!Uri.TryCreate("skylight://" + rest, UriKind.Absolute, out var uri) || uri.Host.Length == 0) return null;
+    if (!Uri.TryCreate("hyprbeam://" + rest, UriKind.Absolute, out var uri) || uri.Host.Length == 0) return null;
     return new(uri.Host, uri.Port > 0 ? uri.Port : DefaultPort);
   }
 

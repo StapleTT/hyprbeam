@@ -3,7 +3,7 @@ import { toggleFullscreen } from "./input.js";
 import { set, settings } from "./settings.js";
 import { leave, stream } from "./stream.js";
 
-const SECRET = "skylight"; // where the browser keeps what the host gave this device
+const SECRET = "hyprbeam"; // where the browser keeps what the host gave this device
 const REFRESH = 5000; // milliseconds
 const WATCHING = "#stream"; // in the address while the stream is shown, so that a reload or a bookmark goes straight to it
 const SETTINGS = "#settings";
@@ -19,7 +19,7 @@ async function ask(method, path, body) {
   try {
     answer = await fetch(`/api/${path}`, { method, headers, body: body && JSON.stringify(body), cache: "no-store", signal: AbortSignal.timeout(8000) });
   } catch {
-    throw new Error("The computer does not answer. Check that it is on and skylight is running.");
+    throw new Error("The computer does not answer. Check that it is on and hyprbeam is running.");
   }
   const text = await answer.text();
   if (answer.ok) return text && JSON.parse(text);
@@ -209,7 +209,7 @@ async function refresh() {
   }
   const watching = status.devices.find((device) => device.watching);
   get("host").textContent = status.host;
-  document.title = `${status.host} – skylight`;
+  document.title = `${status.host} – hyprbeam`;
   get("state").textContent = !canStream ? "This browser cannot show the stream. Try a recent Chrome, Edge or Firefox."
     : watching ? `${watching.own ? "This device" : watching.name} is watching now. Starting here ends the stream there.` : "Ready. Nobody is watching.";
   get("start").disabled = !canStream;

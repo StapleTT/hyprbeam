@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>A host on the home page.</summary>
 /// <param name="Id">Stays the same when the host is renamed or paired again.</param>

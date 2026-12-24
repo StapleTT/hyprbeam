@@ -74,7 +74,7 @@ impl From<anyhow::Error> for Problem {
 
 /// How to connect to the stream: the fingerprint of its certificate, and this computer's address in the network of whoever
 /// asks. A name in the own network or in Tailscale's also stands for IPv6 addresses, and browsers may try only those for the
-/// stream, while skylight listens on IPv4.
+/// stream, while hyprbeam listens on IPv4.
 async fn way(State(host): State<Arc<Host>>, ConnectInfo(from): ConnectInfo<SocketAddr>) -> Json<Value> {
     Json(json!({ "fingerprint": *host.fingerprint.lock().unwrap(), "address": address_for(from) }))
 }
@@ -173,7 +173,7 @@ async fn remove(State(host): State<Arc<Host>>, headers: HeaderMap, Path(id): Pat
 /// Show something on the computer's screen. Without a program for that, it is still printed.
 async fn notify(title: &str, text: &str) {
     // The text can hold markup in some of them, but a device's name is only in the title.
-    let arguments = ["notify-send", "--app-name=skylight", "--expire-time=60000", "--", title, text];
+    let arguments = ["notify-send", "--app-name=hyprbeam", "--expire-time=60000", "--", title, text];
     let show = crate::helper(&arguments).status();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), show).await;
 }

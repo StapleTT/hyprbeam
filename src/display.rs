@@ -12,7 +12,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep};
 
-pub const NAME: &str = "SKYLIGHT";
+pub const NAME: &str = "HYPRBEAM";
 /// Twice the stream's rate, so that a picture never waits long for the next refresh.
 const REFRESH: u32 = 120;
 /// Longest wait for Hyprland to change its screens.
@@ -38,7 +38,7 @@ fi
 "#;
 
 /// Locks the computer, unless its settings say otherwise, and brings the other screens back. It runs after WORKSPACE, once its input is closed, which also
-/// happens when skylight crashes.
+/// happens when hyprbeam crashes.
 const RESTORE: &str = r#"
 asleep=$(hyprctl monitors | grep 'dpmsStatus: 0$')
 wait_locked() {
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn reads_what_hyprctl_says() {
         let text = "Monitor DP-3 (ID 0):\n\t2560x1440@279.96100 at 0x0\n\tdescription: A Monitor Of Mine\n\tscale: 1.00\n\tdisabled: true\n\n\
-                    Monitor SKYLIGHT (ID 1):\n\t2556x1440@120.00000 at 0x0\n\tscale: 1.50\n\tdisabled: false\n\n";
+                    Monitor HYPRBEAM (ID 1):\n\t2556x1440@120.00000 at 0x0\n\tscale: 1.50\n\tdisabled: false\n\n";
         let screens = parse(text);
         assert_eq!(screens.len(), 2);
         assert!(is_ready(&screens, Mode::fitting(2560.0, 1440.0, 1.5).unwrap()) && is_alone(&screens));

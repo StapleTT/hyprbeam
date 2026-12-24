@@ -9,9 +9,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAIRED } from "./drive.mjs";
 
-if (!process.env.XDG_RUNTIME_DIR.startsWith("/tmp/sky-")) throw new Error("run this with hidden.sh, or it types into your desktop");
+if (!process.env.XDG_RUNTIME_DIR.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it types into your desktop");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const skylight = join(dirname(fileURLToPath(import.meta.url)), "../target/release/skylight");
+const hyprbeam = join(dirname(fileURLToPath(import.meta.url)), "../target/release/hyprbeam");
 const running = [];
 const profile = mkdtempSync(join(process.env.XDG_RUNTIME_DIR, "b-"));
 
@@ -133,13 +133,13 @@ try {
     at = null; wheel = [0, 0]; repeats = 0;
   </script>`);
   const app = await brave("app", ["--ozone-platform=wayland", "--start-fullscreen"], "file://" + join(profile, "app.html"));
-  const host = spawn(skylight, ["serve", output, `${process.env.ADDRESS ?? "127.0.0.1"}:48122`], { stdio: ["ignore", "pipe", "pipe"] });
+  const host = spawn(hyprbeam, ["serve", output, `${process.env.ADDRESS ?? "127.0.0.1"}:48122`], { stdio: ["ignore", "pipe", "pipe"] });
   running.push(host);
   let said = "";
   const link = await new Promise((resolve, reject) => {
     for (const out of [host.stdout, host.stderr]) out.on("data", (d) => (said += d));
-    setTimeout(() => reject(new Error("skylight printed no link: " + said)), 8000).unref();
-    host.once("exit", () => reject(new Error("skylight ended: " + said)));
+    setTimeout(() => reject(new Error("hyprbeam printed no link: " + said)), 8000).unref();
+    host.once("exit", () => reject(new Error("hyprbeam ended: " + said)));
     const look = setInterval(() => { const m = said.match(/open (\S+)/); if (m) { clearInterval(look); resolve(m[1] + "#stream"); } }, 50);
   });
   const viewer = process.env.FIREFOX_PORT ? await firefox(process.env.FIREFOX_PORT, link) : await brave("viewer", ["--headless=new", "--window-size=1000,800"], link);
@@ -205,7 +205,7 @@ try {
   check("no second cursor", await viewer.evaluate("document.getElementById('stage').style.cursor"), "none");
 
   const host_ = (command, input = "") => execFileSync("bash", ["-c", command], { input, timeout: 3000, stdio: ["pipe", "pipe", "ignore"] }).toString();
-  const known = async () => { await wait(400); return viewer.evaluate("skylight.clipboard.known"); };
+  const known = async () => { await wait(400); return viewer.evaluate("hyprbeam.clipboard.known"); };
   const paste = async () => { await key("rawKeyDown", "ControlLeft", "Control"); await viewer.paste(); await key("keyUp", "ControlLeft", "Control"); await wait(300); return (await take()).filter((l) => l[0] === "paste").map((l) => l[1]); };
   // What another program of the viewer's computer does while the page is in the background.
   const copyHere = async (text) => { await viewer.setClipboard(text); await viewer.evaluate("dispatchEvent(new Event('blur')), dispatchEvent(new Event('focus')), document.getElementById('stage').focus()"); };
@@ -231,12 +231,12 @@ try {
   await viewer.evaluate(`(() => { took = []; let pressed = 0, was = null;
     addEventListener("keydown", (e) => { if (e.code === "KeyZ") pressed = performance.now(); }, true);
     const small = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-    skylight.onFrame = (picture) => { small.drawImage(picture, 640, 600, 1, 1, 0, 0, 1, 1); picture.close();
+    hyprbeam.onFrame = (picture) => { small.drawImage(picture, 640, 600, 1, 1, 0, 0, 1, 1); picture.close();
       const bright = small.getImageData(0, 0, 1, 1).data[0] > 128;
       if (was !== null && bright !== was && pressed) { took.push(performance.now() - pressed); pressed = 0; } was = bright; }; })()`);
   await tap("KeyM", "m");
   for (let i = 0; i < 16; i++) { await tap("KeyZ", "z"); await wait(170 + 7 * i); }
-  const took = (await viewer.evaluate("(() => { skylight.onFrame = null; return took; })()")).sort((a, b) => a - b);
+  const took = (await viewer.evaluate("(() => { hyprbeam.onFrame = null; return took; })()")).sort((a, b) => a - b);
   console.log(`       key to picture: ${took.length} measured, median ${took[took.length >> 1]?.toFixed(0)} ms, slowest ${took.at(-1)?.toFixed(0)} ms`);
   await take();
 

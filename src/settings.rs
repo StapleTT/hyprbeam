@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn keeps_what_was_set() {
-        let folder = std::env::temp_dir().join(format!("skylight-settings-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("hyprbeam-settings-{}", std::process::id()));
         std::fs::create_dir(&folder).unwrap();
         let store = Store::load(&folder).unwrap();
         assert_eq!(store.get(), Settings::default());

@@ -16,7 +16,7 @@ use std::time::Duration;
 /// Mean difference of a color, from 0 to 255, up to which an image counts as recognized.
 const TOLERANCE: u32 = 6;
 
-const HIDDEN: &str = "skylight-hidden";
+const HIDDEN: &str = "hyprbeam-hidden";
 const HIDDEN_WIDTH: u32 = 33;
 /// No real cursor of these widths has it.
 const HIDDEN_HEIGHT: u32 = 7;
@@ -92,7 +92,7 @@ fn parse(answer: &str) -> Option<[String; 4]> {
     (values.len() <= VARIABLES.len()).then(|| std::array::from_fn(|i| values.get(i).cloned().unwrap_or_default()))
 }
 
-/// One of the variables, from skylight's own environment if Hyprland did not tell.
+/// One of the variables, from hyprbeam's own environment if Hyprland did not tell.
 fn var(name: &str) -> Option<String> {
     let told = FROM_HYPRLAND.lock().unwrap().clone();
     let value = match told {

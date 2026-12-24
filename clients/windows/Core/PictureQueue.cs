@@ -1,4 +1,4 @@
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>Pictures waiting for the screen: normally only the newest.</summary>
 /// <remarks>

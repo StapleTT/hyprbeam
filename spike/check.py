@@ -55,7 +55,7 @@ line("app commit to bitstream (ms)", [(r["encoded"] - commits[n]) / 1e6 for r, n
 line("frame size (KB)", [r["bytes"] / 1000 for r in rows[10:]])
 
 
-# Luma PSNR of a few frames against the page as drawn, written by "skylight page".
+# Luma PSNR of a few frames against the page as drawn, written by "hyprbeam page".
 page = os.path.join(os.path.dirname(prefix), "page.raw")
 if os.path.exists(page) and (w, h) == (2940, 1846):
     import numpy as np

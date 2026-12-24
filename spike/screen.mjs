@@ -3,7 +3,7 @@
 // viewer comes back after a lost connection. In a second Hyprland, whose two screens stand for the real ones.
 // usage: hidden.sh screen.mjs follow    # sizes and cursors
 //        hidden.sh screen.mjs restore   # leaving and crashes
-//        hidden.sh screen.mjs drop      # short interruptions, another browser, a new start of skylight
+//        hidden.sh screen.mjs drop      # short interruptions, another browser, a new start of hyprbeam
 //        hidden.sh screen.mjs away      # a viewer that sleeps for longer
 //        ADDRESS=192.168.1.10 hidden.sh firefox.sh me@laptop screen.mjs follow    # or drop
 import { spawn, execFileSync } from "node:child_process";
@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { startBrowser, wait } from "./drive.mjs";
 
 const folder = process.env.XDG_RUNTIME_DIR;
-if (!folder.startsWith("/tmp/sky-")) throw new Error("run this with hidden.sh, or it turns your screens off");
-const skylight = join(dirname(fileURLToPath(import.meta.url)), "../target/release/skylight");
+if (!folder.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it turns your screens off");
+const hyprbeam = join(dirname(fileURLToPath(import.meta.url)), "../target/release/hyprbeam");
 const part = process.argv[2];
 const port = { follow: 48124, restore: 48126, drop: 48128, away: 48130 }[part];
 if (!port) throw new Error("which part? follow, restore, drop or away");
@@ -49,13 +49,13 @@ const lockFile = join(dirname(fileURLToPath(import.meta.url)), "lock.qml");
 const LOCKER = `qs -p ${lockFile}`;
 
 async function serve(environment = { LOCKER }) {
-  const host = spawn(skylight, ["serve", "virtual", `${part === "drop" || part === "away" ? "127.0.0.1" : address}:${port}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...environment } });
+  const host = spawn(hyprbeam, ["serve", "virtual", `${part === "drop" || part === "away" ? "127.0.0.1" : address}:${port}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...environment } });
   running.push(host);
   host.said = "";
   for (const out of [host.stdout, host.stderr]) out.on("data", (d) => (host.said += d));
   for (let i = 0; i < 100 && !/open \S+/.test(host.said); i++) await wait(50);
   host.link = host.said.match(/open (\S+)/)?.[1];
-  if (!host.link) throw new Error("skylight printed no link: " + host.said);
+  if (!host.link) throw new Error("hyprbeam printed no link: " + host.said);
   return host;
 }
 
@@ -120,8 +120,8 @@ try {
   }
   await open(link);
   await until("a picture as large as the window", 8000, async () => (await size()) === "1600x1000");
-  check("only the virtual screen is on", layout(), "SKYLIGHT 1600x1000 1.25");
-  check("the app moved there", windows(), "1 on SKYLIGHT");
+  check("only the virtual screen is on", layout(), "HYPRBEAM 1600x1000 1.25");
+  check("the app moved there", windows(), "1 on HYPRBEAM");
   await until("the app is shown", 3000, () => json("activeworkspace").id === 1);
 
   const memory = () => execFileSync("nvidia-smi", ["--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"]).toString()
@@ -130,7 +130,7 @@ try {
   if (part === "follow") {
     await viewer.evaluate(`void (point = (x, y) => { const s = document.getElementById("screen").getBoundingClientRect();
       document.getElementById("stage").dispatchEvent(new PointerEvent("pointermove", { clientX: s.x + s.width * x, clientY: s.y + s.height * y })); })`);
-    await viewer.evaluate(`void (corner = null, skylight.onFrame = (picture) => { const c = new OffscreenCanvas(80, 80).getContext("2d");
+    await viewer.evaluate(`void (corner = null, hyprbeam.onFrame = (picture) => { const c = new OffscreenCanvas(80, 80).getContext("2d");
       c.drawImage(picture, picture.displayWidth * 0.625 - 40, picture.displayHeight / 2 - 40, 80, 80, 0, 0, 80, 80); picture.close();
       corner = Math.min(...c.getImageData(0, 0, 80, 80).data); })`);
     const looks = [];
@@ -148,7 +148,7 @@ try {
     for (const [w, h, scale, want] of [[1000, 700, 1, "1000x700"], [1707, 960, 1.5, "2556x1440"], [501, 703, 1, "500x702"], [1470, 923, 2, "2940x1846"], [1280, 800, 1.25, "1600x1000"]]) {
       await viewer.resize(w, h, scale);
       await until(`a window of ${w}x${h} at ${scale} gets ${want}`, 6000, async () => (await size()) === want);
-      check("and the screen too", layout(), `SKYLIGHT ${want} ${scale}`);
+      check("and the screen too", layout(), `HYPRBEAM ${want} ${scale}`);
     }
     used.push(memory());
     console.log(`       graphics memory: ${used.join(" MB, after five sizes ")} MB`);
@@ -157,7 +157,7 @@ try {
     appendFileSync(join(folder, "hyprland.lua"), "-- edited\n");
     hyprctl("reload");
     await wait(200);
-    await until("back after the configuration was reloaded", 6000, async () => layout() === "SKYLIGHT 1600x1000 1.25" && (await size()) === "1600x1000");
+    await until("back after the configuration was reloaded", 6000, async () => layout() === "HYPRBEAM 1600x1000 1.25" && (await size()) === "1600x1000");
   } else if (part === "drop" || part === "away") {
     const says = () => viewer.evaluate("document.getElementById('message').textContent");
     const visits = () => host.said.split("is watching").length - 1;
@@ -170,7 +170,7 @@ try {
 
     if (part === "drop") {
       let changed = false;
-      const watch = setInterval(() => { if (layout() !== "SKYLIGHT 1600x1000 1.25" || isLocked()) changed = true; }, 100);
+      const watch = setInterval(() => { if (layout() !== "HYPRBEAM 1600x1000 1.25" || isLocked()) changed = true; }, 100);
       cut(true);
       await until("the page tells that something is wrong", 4000, async () => (await says()) === "The host does not answer…");
       cut(false);
@@ -206,10 +206,10 @@ try {
         await until("opening it again works", 8000, () => returned(4));
       }
       host.kill("SIGKILL");
-      await until("the page notices that skylight is gone", 9000, async () => /Connecting again/.test(await says()));
+      await until("the page notices that hyprbeam is gone", 9000, async () => /Connecting again/.test(await says()));
       await until("the screens are back", 9000, () => layout() === before[0]);
       host = await serve();
-      await until("it comes back after a new start of skylight", 9000, () => returned(1));
+      await until("it comes back after a new start of hyprbeam", 9000, () => returned(1));
     } else {
       const unlock = () => execFileSync("qs", ["-p", lockFile, "ipc", "call", "lock", "unlock"], { timeout: 5000 });
       const isBack = () => layout() === before[0] && isLocked();
@@ -217,7 +217,7 @@ try {
       await until("the computer is locked while the viewer sleeps", 26000, isBack);
       signalAll(viewer.pid, "SIGCONT");
       await until("the viewer comes back when it wakes up", 12000, () => returned(2));
-      check("on the virtual screen, still locked", [layout(), isLocked()], ["SKYLIGHT 1600x1000 1.25", true]);
+      check("on the virtual screen, still locked", [layout(), isLocked()], ["HYPRBEAM 1600x1000 1.25", true]);
       unlock();
       await until("unlocked", 3000, () => !isLocked());
       await type("b");
@@ -238,7 +238,7 @@ try {
   } else {
     // The real screens must not come on before the computer is locked.
     let seen = false;
-    const watch = setInterval(() => { if (layout() !== "SKYLIGHT 1600x1000 1.25" && !isLocked()) seen = true; }, 40);
+    const watch = setInterval(() => { if (layout() !== "HYPRBEAM 1600x1000 1.25" && !isLocked()) seen = true; }, 40);
     const isBack = () => layout() === before[0] && windows() === before[1] && isLocked() && json("activeworkspace").id === 1;
     const unlock = async () => {
       clearInterval(watch);
@@ -252,13 +252,13 @@ try {
     };
     const connect = async (what) => {
       await open(host.link);
-      await until(what, 8000, async () => (await size()) === "1600x1000" && layout().startsWith("SKYLIGHT"));
+      await until(what, 8000, async () => (await size()) === "1600x1000" && layout().startsWith("HYPRBEAM"));
       await wait(1000);
     };
 
     await viewer.open("about:blank");
     await wait(2000);
-    check("it stays for a moment", [layout(), isLocked()], ["SKYLIGHT 1600x1000 1.25", false]);
+    check("it stays for a moment", [layout(), isLocked()], ["HYPRBEAM 1600x1000 1.25", false]);
     await until("then everything is as before, but locked", 15000, isBack);
     check("nobody could see anything in between", seen, false);
     check("nothing is held on the GPU any more", memory() < 50, true);

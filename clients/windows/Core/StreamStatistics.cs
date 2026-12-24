@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>What a stream did in one second. Times are in milliseconds, and null when nothing was measured.</summary>
 /// <param name="Width">Picture width.</param>

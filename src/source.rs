@@ -54,7 +54,7 @@ pub fn run(output: &str, fps: u32, step: u32, committed: impl Fn(u32, u64) -> bo
         .context("no such output for the test picture")?;
 
     let page = compositor.create_surface(&qh, ());
-    let layer = shell.get_layer_surface(&page, Some(&target), Layer::Overlay, "skylight-spike".into(), &qh, ());
+    let layer = shell.get_layer_surface(&page, Some(&target), Layer::Overlay, "hyprbeam-spike".into(), &qh, ());
     layer.set_anchor(Anchor::all());
     layer.set_exclusive_zone(-1);
     layer.set_keyboard_interactivity(KeyboardInteractivity::None);
@@ -162,7 +162,7 @@ pub fn draw_page(w: u32, h: u32) -> Vec<u8> {
 }
 
 fn memfd(contents: &[u8]) -> Result<File> {
-    let mut file = File::from(rustix::fs::memfd_create("skylight", MemfdFlags::CLOEXEC)?);
+    let mut file = File::from(rustix::fs::memfd_create("hyprbeam", MemfdFlags::CLOEXEC)?);
     file.write_all(contents)?;
     Ok(file)
 }

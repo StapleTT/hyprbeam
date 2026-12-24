@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>Text as one line, as src/clipboard.rs has it.</summary>
 public static partial class ClipboardText {

@@ -57,7 +57,7 @@ GPUs without Vulkan encoding, HDR and 10-bit, HEVC and AV1, rates above 60 fps, 
 ## Running it
 
     cargo build --release
-    target/release/skylight selftest auto       # no compositor needed
+    target/release/hyprbeam selftest auto       # no compositor needed
     spike/compare.sh nvenc:0 vulkan:0           # makes a temporary headless output and removes it
 
 Needs `shaderc` (glslc), `ffnvcodec-headers`, and for the checks `ffmpeg` and `python-numpy`.

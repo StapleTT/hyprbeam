@@ -1,19 +1,19 @@
-# skylight for Windows
+# hyprbeam for Windows
 
 Native client: Media Foundation decodes the stream on the graphics chip, Direct3D 11 draws it, and the home page uses
 WinUI 3. It needs 64-bit Windows 11 22H2 or later, and the [.NET 10 SDK](https://dotnet.microsoft.com/download) to
 build. Visual Studio is not needed.
 
 ```powershell
-dotnet publish Skylight -c Release -p:Platform=x64 -o app   # makes app\Skylight.exe
+dotnet publish Hyprbeam -c Release -p:Platform=x64 -o app   # makes app\Hyprbeam.exe
 dotnet run --project Tests                                  # runs the unit tests
 ```
 
 The `app` folder contains everything the app needs, so it also runs on PCs without .NET. GitHub builds it for every
-change: open the latest run of the "Windows client" workflow and download `skylight-windows`. The app is not signed, so
+change: open the latest run of the "Windows client" workflow and download `hyprbeam-windows`. The app is not signed, so
 Windows may warn when you start a downloaded copy.
 
-It needs a host of this version (Rust), not the older one that was made from Sunshine.
+It connects to [hyprbeam](../../README.md) on a computer with Hyprland.
 
 ## Hosts and pairing
 
@@ -21,13 +21,13 @@ The home page lists your saved hosts, and hosts on the local network by themselv
 **Add host**, such as a Tailscale address; the port is 48100 unless you add another one. The "…" menu on a host renames,
 removes or pairs it again, or sets its own data limit.
 
-Click a host with a lock to pair. The host shows a code of six digits, in a notification and in skylight's terminal. Enter
+Click a host with a lock to pair. The host shows a code of six digits, in a notification and in hyprbeam's terminal. Enter
 it on the PC. The dashboard of the host lists the PC from then on, and can remove it, which also ends its stream.
 
 The app remembers the host's certificate from the pairing and refuses to connect if it later changes. Whoever sits
 between the PC and the host during the pairing could pretend to be the host, so pair in a network that you trust.
 
-Hosts and settings are in `%LOCALAPPDATA%\skylight`. The access in there is encrypted for your Windows account.
+Hosts and settings are in `%LOCALAPPDATA%\hyprbeam`. The access in there is encrypted for your Windows account.
 
 ## Settings
 
@@ -72,11 +72,11 @@ Not there yet: HEVC, AV1, HDR, gamepads, and relative mouse movement for games.
 
 ## Development
 
-`Core` has everything that does not need Windows, so its unit tests in `Tests` run on any system. `Skylight` is the app.
+`Core` has everything that does not need Windows, so its unit tests in `Tests` run on any system. `Hyprbeam` is the app.
 It speaks the host's own protocol (`src/server.rs`), WebTransport over HTTP/3, on the QUIC of Windows. The few bytes that
 this takes are in `Core/WebTransport.cs`.
 
-Measurements go to `%LOCALAPPDATA%\skylight\skylight.log` once a second. The file starts over with every run.
+Measurements go to `%LOCALAPPDATA%\hyprbeam\hyprbeam.log` once a second. The file starts over with every run.
 
 Builds with `-p:Testing=true` have extra options that run without clicks:
 

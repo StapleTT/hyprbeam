@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>What the user can choose from, the usual one first. The dashboard in the browser offers the same.</summary>
 public static class Choices {

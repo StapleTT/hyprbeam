@@ -7,7 +7,7 @@ import { startBrowser, wait } from "./drive.mjs";
 const sh = (command) => execFileSync("bash", ["-c", command], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 if (!process.env.PIPEWIRE_RUNTIME_DIR || sh("wpctl inspect @DEFAULT_AUDIO_SINK@ | grep node.name").includes("alsa")) throw new Error("run this with silent.sh");
 const link = process.argv[2];
-const host = sh(`pgrep -f '^[^ ]*skylight serve [^ ]+ ${new URL(link).host}$'`);
+const host = sh(`pgrep -f '^[^ ]*hyprbeam serve [^ ]+ ${new URL(link).host}$'`);
 const id = (name) => JSON.parse(sh("pw-dump")).find((n) => n.info?.props?.["node.name"] === name).id;
 const muted = (output) => sh(`wpctl get-volume ${output}`).includes("MUTED");
 let failed = 0;
@@ -51,7 +51,7 @@ try {
   check("off at once when they are again", muted(second));
   sh(`wpctl set-default ${first}`); await wait(1000);
   sh(`kill -KILL ${host}`); await wait(700);
-  check("on again when skylight is killed", !muted(second));
+  check("on again when hyprbeam is killed", !muted(second));
   check("what was muted before stays muted", muted(first));
 } catch (error) {
   console.log("FAILED", error.stack); failed++;

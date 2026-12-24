@@ -1,4 +1,4 @@
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>When to try again after a connection dropped.</summary>
 /// <remarks>Times are in seconds the PC was awake, so a closed lid does not use up the limit.</remarks>

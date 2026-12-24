@@ -3,7 +3,7 @@
 # usage: bench.sh ENCODER QUALITY [FRAMES] [FPS] [MBPS] [OUTPUT_HZ] [SIZE]
 set -euo pipefail
 encoder=$1 quality=$2 frames=${3:-600} fps=${4:-60} mbps=${5:-50} hz=${6:-120} size=${7:-2940x1846}
-name=SKYSPIKE
+name=BEAMSPIKE
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${OUT:-$here/target/spike}; mkdir -p "$out"
 if hyprctl monitors all | grep -q "Monitor $name "; then echo "$name already exists" >&2; exit 1; fi
@@ -16,5 +16,5 @@ sleep 1
 now=$(hyprctl -j monitors | python3 -c 'import json,sys; print(next(m["name"] for m in json.load(sys.stdin) if m["focused"]))')
 [[ $now == "$focused" ]] || hyprctl eval "hl.dispatch(hl.dsp.focus({ monitor = \"$focused\" }))" >/dev/null
 prefix=$out/$encoder-q$quality-${fps}fps-${hz}hz
-timeout $((frames / fps + 5)) "$here/target/release/skylight" bench $name "$encoder" "$quality" "$frames" "$fps" "$mbps" "$prefix"
+timeout $((frames / fps + 5)) "$here/target/release/hyprbeam" bench $name "$encoder" "$quality" "$frames" "$fps" "$mbps" "$prefix"
 echo "recorded $prefix; check it with spike/check.py $prefix $fps"

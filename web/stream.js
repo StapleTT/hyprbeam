@@ -19,7 +19,7 @@ const PAUSE = 1000; // milliseconds between two attempts
 const now = () => performance.now() * 1000; // microseconds
 
 // For measurements from outside, see spike/browser.mjs.
-const hooks = (globalThis.skylight = { onFrame: null, samples: [], told: [], lost: 0 });
+const hooks = (globalThis.hyprbeam = { onFrame: null, samples: [], told: [], lost: 0 });
 
 class Clock {
   // Difference between the host's clock and ours, from the ping that came back fastest.

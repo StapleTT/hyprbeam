@@ -5,7 +5,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 frames=${FRAMES:-240} fps=${FPS:-60} hz=${HZ:-120}
 out=$here/target/spike; mkdir -p "$out"
-[[ -e $out/page.raw ]] || "$here/target/release/skylight" page "$out/page.raw"
+[[ -e $out/page.raw ]] || "$here/target/release/hyprbeam" page "$out/page.raw"
 prefixes=()
 for pair in "$@"; do
   "$here/spike/bench.sh" "${pair%:*}" "${pair#*:}" "$frames" "$fps" "${MBPS:-50}" "$hz" >/dev/null

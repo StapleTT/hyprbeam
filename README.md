@@ -1,12 +1,20 @@
-# skylight
+# hyprbeam
 
-Streams a Hyprland desktop to a browser tab, or to an app for [Windows](clients/windows/README.md) or [macOS](clients/macos/README.md).
-A from-scratch rewrite in Rust; experimental.
+Work on your Hyprland desktop from anywhere: in a browser tab, or in an app for [Windows](clients/windows/README.md) or [macOS](clients/macos/README.md).
+
+- **A screen of its own.** Hyprland gets a virtual screen with exactly the size and scale of your window, and your windows move there.
+  The computer's own screens stay dark meanwhile, and its speakers silent.
+- **Locked when you leave.** Then your screens, windows, workspace and cursor theme come back.
+- **Your keys and cursors.** With the apps, Super and all your binds reach Hyprland. In the browser, your own cursor theme moves without delay.
+- **Fast.** Pictures go from Hyprland to the NVIDIA encoder without leaving the graphics card: 60 fps, about 20 to 30 ms on Wi-Fi.
+
+It is written for Hyprland alone and uses what Hyprland has: `hyprctl`, its Lua configuration, headless outputs and `ext-image-copy-capture`.
+It is young and experimental, and not made by or connected to the Hyprland project.
 
     cargo build --release
-    target/release/skylight serve DP-3                  # this computer only
-    target/release/skylight serve DP-3 0.0.0.0:48100    # the whole network
-    target/release/skylight serve virtual 0.0.0.0:48100 # with a screen of its own, see below
+    target/release/hyprbeam serve DP-3                  # this computer only
+    target/release/hyprbeam serve DP-3 0.0.0.0:48100    # the whole network
+    target/release/hyprbeam serve virtual 0.0.0.0:48100 # with a screen of its own, see below
 
 Then open the address that it prints, such as `https://my-computer.local:48100/`, and bookmark it: it stays the same. The
 browser warns once about the page's self-signed certificate. The page uses TCP and the stream UDP, on the same port number.
@@ -14,16 +22,16 @@ browser warns once about the page's self-signed certificate. The page uses TCP a
 Needs Hyprland, `shaderc` (glslc) and `ffnvcodec-headers`. It encodes with NVENC, or Vulkan Video where NVENC does not
 work. The browser needs WebTransport and WebCodecs.
 
-While somebody watches a changing picture, skylight prints what the browser measured every 10 seconds.
+While somebody watches a changing picture, hyprbeam prints what the browser measured every 10 seconds.
 
 ## Start at login
 
     ./install.sh                                # build, start now and at every login; again to update
-    journalctl --user -u skylight-host -f       # what it prints
-    systemctl --user disable --now skylight-host
+    journalctl --user -u hyprbeam -f            # what it prints
+    systemctl --user disable --now hyprbeam
 
-It installs a copy to `~/.local/lib/skylight`, so building does not change the one in use, and runs `serve virtual 0.0.0.0:48100` as
-the systemd user service `skylight-host`. It needs a Hyprland that starts `graphical-session.target`, as `start-hyprland` does. After a
+It installs a copy to `~/.local/lib/hyprbeam`, so building does not change the one in use, and runs `serve virtual 0.0.0.0:48100` as
+the systemd user service `hyprbeam`. It needs a Hyprland that starts `graphical-session.target`, as `start-hyprland` does. After a
 crash it starts again within 5 seconds. Stopping or updating it while somebody watches locks the computer, as when they leave.
 
 It starts when somebody logs in: before that, such as after a restart of the computer, nothing can be reached.
@@ -31,14 +39,14 @@ It starts when somebody logs in: before that, such as after a restart of the com
 ## Pairing
 
 A new device has to be paired once. Its browser asks for that by itself: the computer shows a code of six digits, in a
-notification and in skylight's terminal, and it has to be entered on the device. From then on the page has a button that starts the
+notification and in hyprbeam's terminal, and it has to be entered on the device. From then on the page has a button that starts the
 stream, and a list of the paired devices to remove them from. **A paired device can see the screen, hear the sound and use
 the mouse and keyboard at any time**, until it is removed, which also ends its stream at once.
 
-- A code works once and for three minutes. After ten wrong ones, nobody can pair until skylight is started again.
+- A code works once and for three minutes. After ten wrong ones, nobody can pair until hyprbeam is started again.
 - While the computer is locked, it shows no codes.
 - Pairing counts for one browser and one address, so use the same one each time. The name needs Avahi on the computer.
-- The device keeps a random secret, and the computer only its hash, in `~/.local/share/skylight/devices.json`.
+- The device keeps a random secret, and the computer only its hash, in `~/.local/share/hyprbeam/devices.json`.
 - With `#stream` at the end, the address goes straight to the stream.
 - The first time, make sure that the address is right before accepting the certificate. Whoever sits between the device and
   the computer at that moment could pretend to be the computer.
@@ -54,8 +62,8 @@ does not answer, and lets it grow along with the first picture. It then rests, s
 
 The apps in `clients` need no browser: they decode with the system's own means, get every key including the Windows key or Command-Tab,
 and show the system's own cursors. They pair with the same code and use the same stream (the comment at the top of `src/server.rs`
-describes it), so the host does not tell them apart. They find the computer in the network by the service `_skylight._tcp`, which
-`avahi-publish` announces while skylight listens on more than this computer.
+describes it), so the host does not tell them apart. They find the computer in the network by the service `_hyprbeam._tcp`, which
+`avahi-publish` announces while hyprbeam listens on more than this computer.
 
 ## Settings
 
@@ -65,25 +73,25 @@ The "Settings" button on the dashboard has two groups. Every change is saved at 
 window scaling (of the virtual screen), a data limit (2 to 50 Mbps for the picture; sound adds about 0.3), and statistics and info over
 the picture.
 
-**The computer** is kept in `~/.local/share/skylight/settings.json` (`src/settings.rs`) and counts at once, for every device: lock when the
+**The computer** is kept in `~/.local/share/hyprbeam/settings.json` (`src/settings.rs`) and counts at once, for every device: lock when the
 stream ends, the lock delay (10 seconds to 10 minutes, during which its screens stay off; it also counts without locking), mute speakers while
 streaming, and allow new devices to pair.
 
 - Any paired device can change these, as it can use the mouse and keyboard anyway.
 - Without locking, whoever is in the room can use the computer as soon as its screens are back on.
 - With new devices turned off, nobody can ask for a code. If no device is paired any more, pairing works again.
-- After editing the file by hand, start skylight again.
+- After editing the file by hand, start hyprbeam again.
 
 ## From outside the home
 
 Do not forward a port on the router: whoever finds a way past the pairing controls the computer. Use a private network instead, which
 only your own devices can reach. With [Tailscale](https://tailscale.com), on both computers and with the same account, open
-`https://ADDRESS:48100/`, where ADDRESS is what `tailscale ip -4` says on the computer with skylight. Its name in Tailscale works too.
+`https://ADDRESS:48100/`, where ADDRESS is what `tailscale ip -4` says on the computer with hyprbeam. Its name in Tailscale works too.
 
 - This address also works at home, where the traffic then stays. So use only this one, as each address has to be paired by itself.
-- skylight listens on it without a new start, because of `0.0.0.0`. It is printed only if it existed when skylight started.
+- hyprbeam listens on it without a new start, because of `0.0.0.0`. It is printed only if it existed when hyprbeam started.
 - The computer has to be on, awake, and logged in.
-- Tailscale asks each computer to log in again after 180 days. Turn off "key expiry" for the one with skylight in Tailscale's settings.
+- Tailscale asks each computer to log in again after 180 days. Turn off "key expiry" for the one with hyprbeam in Tailscale's settings.
 - Where no direct connection is possible, Tailscale's relays carry the stream, which is slower.
 
 ## Virtual screen
@@ -93,10 +101,10 @@ It follows the window when that changes, in about 0.7 seconds. While somebody wa
 and their windows are on the virtual one, so nobody in the room sees them.
 
 Ten seconds after the last viewer has left (see Settings), **the computer is locked**, and then everything goes back: the screens, their
-windows and the cursor theme. That also happens when skylight is stopped or crashes. Whoever connects again has to unlock it.
+windows and the cursor theme. That also happens when hyprbeam is stopped or crashes. Whoever connects again has to unlock it.
 
 - It locks with `loginctl lock-session`, which hypridle and others listen to. If that does nothing for 3 seconds, it starts
-  hyprlock. If the computer still is not locked then, the screens come back anyway and skylight says so.
+  hyprlock. If the computer still is not locked then, the screens come back anyway and hyprbeam says so.
 - Screens that were asleep go back to sleep.
 - A viewer who vanishes without a word is noticed after 10 seconds, so then it takes 10 more.
 - The way back is `hyprctl reload`, which also undoes other settings that were only made with `hyprctl`.
@@ -104,13 +112,13 @@ windows and the cursor theme. That also happens when skylight is stopped or cras
 - It needs Hyprland with a configuration in Lua.
 
 `src/display.rs` does this. Hyprland draws its cursor into the picture of such a screen, so it gets a theme of invisible
-cursors meanwhile (`skylight-hidden`, in the first folder of `XCURSOR_PATH` or `~/.local/share/icons`). Each has a width of
+cursors meanwhile (`hyprbeam-hidden`, in the first folder of `XCURSOR_PATH` or `~/.local/share/icons`). Each has a width of
 its own, which tells the shape. Cursors that apps draw themselves stay in the picture, and then the browser shows none.
 
 ## Lost connections
 
 When the host does not answer for 5 seconds, the page connects again by itself and keeps trying, for example after a
-laptop wakes up or changes its network. This also works after skylight was started again. The page does not come back by itself, but
+laptop wakes up or changes its network. This also works after hyprbeam was started again. The page does not come back by itself, but
 says why and waits for a click, when
 
 - the stream was opened in another browser since, or
@@ -155,7 +163,7 @@ Text only, up to 1 MiB, with `wl-clipboard`.
 ## Sound
 
 The page plays what the computer plays, as 160 kbps Opus. The computer's own speakers are muted while somebody
-watches, and turned on again 30 seconds after the last viewer left (or after the wait in the settings, if that is longer), or at once when skylight ends, even by a crash. Speakers
+watches, and turned on again 30 seconds after the last viewer left (or after the wait in the settings, if that is longer), or at once when hyprbeam ends, even by a crash. Speakers
 that were muted before stay muted. After a power cut they may have to be turned on by hand. Somebody at the computer can turn
 them on at any time.
 
@@ -258,7 +266,7 @@ Lessons:
     spike/hidden.sh spike/screen.mjs drop                      # connecting again: short interruptions, another browser
     spike/hidden.sh spike/screen.mjs away                      # the same: a viewer that sleeps for longer
     spike/hidden.sh spike/pairing.mjs                          # pairing, the dashboard, and getting around them
-    spike/hidden.sh spike/settings.mjs                         # the settings, and whether skylight does what they say
+    spike/hidden.sh spike/settings.mjs                         # the settings, and whether hyprbeam does what they say
     spike/hidden.sh spike/service.mjs                          # the service, and what happens when it is stopped or crashes
     spike/record.sh 90                                         # a real run, recording network, screens and connections
     OUTPUT=DP-3 cargo test -- --ignored --nocapture            # names the cursor of the real screen for 10 seconds

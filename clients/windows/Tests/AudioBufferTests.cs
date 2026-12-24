@@ -1,6 +1,6 @@
-using Skylight.Core;
+using Hyprbeam.Core;
 
-namespace Skylight.Tests;
+namespace Hyprbeam.Tests;
 
 [TestClass]
 public class AudioBufferTests {

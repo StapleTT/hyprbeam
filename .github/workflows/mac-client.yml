@@ -45,5 +45,5 @@ jobs:
 
       - name: Test
         env:
-          SKYLIGHT_TEST_HOST_PROGRAM: Tests/host/target/debug/test-host
+          HYPRBEAM_TEST_HOST_PROGRAM: Tests/host/target/debug/test-host
         run: swift test

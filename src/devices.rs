@@ -95,7 +95,7 @@ impl Devices {
         let mut pairing = self.pairing.lock().unwrap();
         ensure!(
             pairing.wrong < MOST_WRONG,
-            "Pairing is off after too many wrong codes. Restart skylight on the computer to turn it on again."
+            "Pairing is off after too many wrong codes. Restart hyprbeam on the computer to turn it on again."
         );
         ensure!(
             pairing.shown.is_none_or(|at| at.elapsed() >= SHOW_PAUSE),
@@ -149,14 +149,14 @@ impl Devices {
     }
 }
 
-/// Where skylight keeps its files, which only this user can read.
+/// Where hyprbeam keeps its files, which only this user can read.
 pub fn folder() -> Result<PathBuf> {
     let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
     let base = match base {
         Some(path) => path,
         None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?).join(".local/share"),
     };
-    let folder = base.join("skylight");
+    let folder = base.join("hyprbeam");
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
     Ok(folder)
 }
@@ -227,7 +227,7 @@ mod tests {
 
     impl Temporary {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("skylight-test-{}", random_hex::<8>().unwrap()));
+            let path = std::env::temp_dir().join(format!("hyprbeam-test-{}", random_hex::<8>().unwrap()));
             std::fs::create_dir(&path).unwrap();
             Self(path)
         }

@@ -36,14 +36,14 @@ jobs:
         run: dotnet run --project Tests
 
       - name: Build for testing
-        run: dotnet build Skylight -c Debug -p:Platform=x64 -p:Testing=true
+        run: dotnet build Hyprbeam -c Debug -p:Platform=x64 -p:Testing=true
 
       - name: Build
-        run: dotnet publish Skylight -c Release -p:Platform=x64 -o app
+        run: dotnet publish Hyprbeam -c Release -p:Platform=x64 -o app
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: skylight-windows
+          name: hyprbeam-windows
           path: clients/windows/app
           if-no-files-found: error

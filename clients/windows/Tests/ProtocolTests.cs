@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
-using Skylight.Core;
+using Hyprbeam.Core;
 
-namespace Skylight.Tests;
+namespace Hyprbeam.Tests;
 
 [TestClass]
 public class ProtocolTests {
@@ -22,7 +22,7 @@ public class ProtocolTests {
     Assert.AreEqual(request.Length - 2, request[1]);
     // :protocol is a literal name of 9 bytes: 7 in the first byte and 2 in the next.
     Assert.AreEqual("0000CFD72702" + Convert.ToHexString(Encoding.ASCII.GetBytes(":protocol")) + "0C" + Convert.ToHexString(Encoding.ASCII.GetBytes("webtransport")) +
-      "5008" + Convert.ToHexString(Encoding.ASCII.GetBytes("skylight")) + "5107" + Convert.ToHexString(Encoding.ASCII.GetBytes("/stream")), Convert.ToHexString(request[2..]));
+      "5008" + Convert.ToHexString(Encoding.ASCII.GetBytes("hyprbeam")) + "5107" + Convert.ToHexString(Encoding.ASCII.GetBytes("/stream")), Convert.ToHexString(request[2..]));
     CollectionAssert.AreEqual(new byte[] { 5 }, WebTransport.Content(new byte[] { 0x40, 0x54, 0, 5 })!.Value.ToArray());
     Assert.IsNull(WebTransport.Content(new byte[] { 0, 4, 0 }));
     Assert.IsNull(WebTransport.Content(new byte[] { 0x40 }));

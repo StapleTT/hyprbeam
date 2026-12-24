@@ -127,7 +127,7 @@ struct Buffer {
 impl Buffer {
     fn new(shm: &wl_shm::WlShm, size: (u32, u32), stride: u32, format: wl_shm::Format, qh: &QueueHandle<State>) -> Result<Self> {
         let bytes = stride * size.1;
-        let memory = memfd_create("skylight-cursor", MemfdFlags::CLOEXEC)?;
+        let memory = memfd_create("hyprbeam-cursor", MemfdFlags::CLOEXEC)?;
         ftruncate(&memory, bytes as u64)?;
         let pool = shm.create_pool(memory.as_fd(), bytes as i32, qh, ());
         let buffer = pool.create_buffer(0, size.0 as i32, size.1 as i32, stride as i32, format, qh, ());

@@ -1,4 +1,4 @@
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>Reads what the app needs to know about an H.264 stream before decoding it.</summary>
 public static class H264 {

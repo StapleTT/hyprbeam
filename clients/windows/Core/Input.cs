@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>Input for the host, as src/server.rs describes it.</summary>
 public static class InputMessage {

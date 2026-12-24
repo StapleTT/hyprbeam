@@ -10,7 +10,7 @@ use tokio::sync::watch;
 /// The speakers stay off at least this long after the last viewer, so that a lost connection does not make a sudden noise.
 const LINGER: Duration = Duration::from_secs(30);
 
-/// Mutes the default output until its input is closed. That also happens when skylight crashes, so the speakers never stay
+/// Mutes the default output until its input is closed. That also happens when hyprbeam crashes, so the speakers never stay
 /// off because of that. Does nothing if the output is muted already.
 const MUTE: &str = r#"
 trap '' INT TERM HUP

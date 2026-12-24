@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs skylight-host.service under the real systemd, but for the desktop of hidden.sh, and checks that the computer is locked
+// Runs hyprbeam.service under the real systemd, but for the desktop of hidden.sh, and checks that the computer is locked
 // and its screens are back however it ends.
 // usage: hidden.sh service.mjs
 import { execFileSync } from "node:child_process";
@@ -10,9 +10,9 @@ import { startBrowser, wait } from "./drive.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const folder = process.env.XDG_RUNTIME_DIR;
-if (!folder.startsWith("/tmp/sky-")) throw new Error("run this with hidden.sh, or it turns your screens off");
+if (!folder.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it turns your screens off");
 const port = Number(process.env.PORT ?? 48134);
-const name = `skylight-test-${port}`;
+const name = `hyprbeam-test-${port}`;
 const manager = `/run/user/${process.getuid()}`;
 const units = join(manager, "systemd/user");
 const lock = join(here, "lock.qml");
@@ -40,18 +40,18 @@ try {
   const environment = ["PATH", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "XDG_DATA_HOME", "XCURSOR_PATH", "DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"]
     .map((key) => `Environment="${key}=${process.env[key]}"\n`).join("");
   mkdirSync(join(units, `${name}.service.d`), { recursive: true });
-  writeFileSync(join(units, `${name}.service`), readFileSync(join(here, "../skylight-host.service")));
+  writeFileSync(join(units, `${name}.service`), readFileSync(join(here, "../hyprbeam.service")));
   writeFileSync(join(units, `${name}.service.d/hidden.conf`), `[Service]\n${environment}Environment="LOCKER=qs -p ${lock}"\nUnsetEnvironment=DISPLAY XDG_SESSION_ID
-ExecStart=\nExecStart=${join(here, "../target/release/skylight")} serve virtual 127.0.0.1:${port}\n${process.env.EXTRA ?? ""}\n`);
+ExecStart=\nExecStart=${join(here, "../target/release/hyprbeam")} serve virtual 127.0.0.1:${port}\n${process.env.EXTRA ?? ""}\n`);
   systemctl("daemon-reload");
   // Hyprland's configuration may name the theme only for itself, and a service then does not have it in its environment.
   execFileSync("hyprctl", ["eval", 'hl.env("XCURSOR_THEME", "Breeze_Light") hl.env("XCURSOR_SIZE", "32")']);
   const themes = join(process.env.XDG_RUNTIME_DIR, "setcursor");
   writeFileSync(join(process.env.XDG_RUNTIME_DIR, "bin/hyprctl"), `#!/bin/sh\n[ "$1" = setcursor ] && echo "$2 $3" >>${themes}\nexec /usr/bin/hyprctl "$@"\n`, { mode: 0o755 });
-  const themeIsBack = () => /skylight-hidden 24\nBreeze_Light 32\n$/.test(readFileSync(themes, "utf8"));
+  const themeIsBack = () => /hyprbeam-hidden 24\nBreeze_Light 32\n$/.test(readFileSync(themes, "utf8"));
   const before = layout();
   viewer = await startBrowser();
-  const isShown = async () => layout() === "SKYLIGHT" && (await viewer.evaluate("document.getElementById('screen').width > 1000 && document.getElementById('message').textContent === ''"));
+  const isShown = async () => layout() === "HYPRBEAM" && (await viewer.evaluate("document.getElementById('screen').width > 1000 && document.getElementById('message').textContent === ''"));
   const isBack = () => layout() === before && isLocked();
   const watch = async () => {
     systemctl("start", name);

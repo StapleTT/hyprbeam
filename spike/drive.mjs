@@ -23,7 +23,7 @@ async function connect(url, onEvent) {
 }
 
 async function brave() {
-  const profile = mkdtempSync(join(tmpdir(), "skylight-browser-"));
+  const profile = mkdtempSync(join(tmpdir(), "hyprbeam-browser-"));
   const browser = spawn(process.env.BROWSER_BIN ?? "brave", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--ignore-certificate-errors", "--mute-audio", "--autoplay-policy=no-user-gesture-required", ...(process.env.BROWSER_FLAGS?.split(" ") ?? []), "--no-first-run", "--window-size=1600,1000", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const close = async () => {
@@ -87,7 +87,7 @@ async function firefox(port) {
 }
 
 // Unless told otherwise, it is paired with a host that has devices.json, and goes straight to the stream.
-export const PAIRED = `try { localStorage.setItem("skylight", "spike"); } catch {}`; // about:blank has none
+export const PAIRED = `try { localStorage.setItem("hyprbeam", "spike"); } catch {}`; // about:blank has none
 export async function startBrowser({ isPaired = true } = {}) {
   const browser = await (process.env.FIREFOX_PORT ? firefox(process.env.FIREFOX_PORT) : brave());
   if (!isPaired) return browser;

@@ -84,7 +84,7 @@ impl Sound {
             "--format=f32",
             "--latency=256",
         ])
-        .args(["-P", r#"{ "stream.capture.sink": true, "node.name": "skylight" }"#, "-"])
+        .args(["-P", r#"{ "stream.capture.sink": true, "node.name": "hyprbeam" }"#, "-"])
         .spawn()
         .context("cannot start pw-record")?;
         Ok(Self {

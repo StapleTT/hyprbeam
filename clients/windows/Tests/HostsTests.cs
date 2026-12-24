@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Skylight.Core;
+using Hyprbeam.Core;
 
-namespace Skylight.Tests;
+namespace Hyprbeam.Tests;
 
 [TestClass]
 public class HostsTests {
@@ -39,6 +39,6 @@ public class HostsTests {
     foreach (var address in new[] { "192.168.0.2", "desk.local", "[fe80::1]:48100" }) {
       Assert.IsTrue(new HostList([SavedHost.New("x", HostAddress.Parse(address)!)]).Has(found), address);
     }
-    Assert.IsFalse(new HostList([SavedHost.New("x", new("192.168.0.2", 48990))]).Has(found));  // another skylight on that PC
+    Assert.IsFalse(new HostList([SavedHost.New("x", new("192.168.0.2", 48990))]).Has(found));  // another hyprbeam on that PC
   }
 }

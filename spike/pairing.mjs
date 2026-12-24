@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { startBrowser, wait } from "./drive.mjs";
 
 const folder = process.env.XDG_RUNTIME_DIR;
-if (!folder.startsWith("/tmp/sky-")) throw new Error("run this with hidden.sh, or it turns your screens off");
+if (!folder.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it turns your screens off");
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 process.removeAllListeners("warning");
 const shots = process.argv[2];
@@ -32,7 +32,7 @@ const until = async (what, limit, done) => {
 
 let host, viewer;
 async function serve() {
-  host = spawn(join(here, "../target/release/skylight"), ["serve", "virtual", `${process.env.ADDRESS ?? "127.0.0.1"}:${port}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, XDG_DATA_HOME: data, LOCKER } });
+  host = spawn(join(here, "../target/release/hyprbeam"), ["serve", "virtual", `${process.env.ADDRESS ?? "127.0.0.1"}:${port}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, XDG_DATA_HOME: data, LOCKER } });
   host.said = "";
   for (const out of [host.stdout, host.stderr]) out.on("data", (d) => (host.said += d));
   for (let i = 0; i < 100 && !/open \S+/.test(host.said); i++) await wait(50);
@@ -83,9 +83,13 @@ try {
   await until("the right one opens the dashboard", 5000, async () => /Ready. Nobody is watching/.test(await text()));
   check("this device is in the list", await list(), [guess]);
   check("a code works once", await answer("POST", "devices", { body: JSON.stringify({ code: right.replace(" ", ""), name: "x" }) }), 403);
-  const secret = await viewer.evaluate("localStorage.getItem('skylight')");
-  const file = join(data, "skylight/devices.json");
+  const secret = await viewer.evaluate("localStorage.getItem('hyprbeam')");
+  const file = join(data, "hyprbeam/devices.json");
   check("the secret is not on the computer, and the list is private", [readFileSync(file, "utf8").includes(secret), (statSync(file).mode & 0o777).toString(8)], [false, "600"]);
+
+  await viewer.evaluate("void (localStorage.setItem('skylight', localStorage.getItem('hyprbeam')), localStorage.removeItem('hyprbeam'), location.reload())");
+  await until("a browser that was paired under the old name stays paired", 5000, async () => /Ready. Nobody is watching/.test(await text()));
+  check("and keeps the secret under the new one", await viewer.evaluate("[localStorage.getItem('hyprbeam'), localStorage.getItem('skylight')]"), [secret, null]);
 
   // The stream.
   const isStreaming = () => viewer.evaluate("!document.getElementById('player').inert && document.getElementById('message').textContent === '' && document.getElementById('screen').width > 1000");
@@ -154,12 +158,12 @@ try {
   check("it has no access any more", await answer("GET", "status", { secret: other }), 401);
 
   host.kill("SIGKILL");
-  await until("the page tells when skylight is gone", 9000, async () => /does not answer/.test(await text()));
+  await until("the page tells when hyprbeam is gone", 9000, async () => /does not answer/.test(await text()));
   await serve();
   await until("still paired after a new start", 9000, async () => /Ready/.test(await text()));
 
   const isLocked = () => execFileSync("hyprctl", ["locked"]).toString().trim() === "true";
-  if (!isLocked()) execFileSync("loginctl", ["lock-session"], { env: { ...process.env, LOCKER } }); // skylight may have done it
+  if (!isLocked()) execFileSync("loginctl", ["lock-session"], { env: { ...process.env, LOCKER } }); // hyprbeam may have done it
   await until("locked", 5000, isLocked);
   check("no codes while the computer is locked", [await answer("POST", "code", { body: "{}" }), codes()], [409, []]);
   execFileSync("qs", ["-p", lock, "ipc", "call", "lock", "unlock"], { timeout: 5000 });

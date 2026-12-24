@@ -1,4 +1,4 @@
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>The few bytes that make a QUIC connection a WebTransport session, so that the host needs nothing of its own for this app.</summary>
 /// <remarks>See RFC 9114, RFC 9204 and draft-ietf-webtrans-http3. The session is named after the stream that asks for it, which is the first one: 0.</remarks>
@@ -22,7 +22,7 @@ public static class WebTransport {
       0xCF,  // :method CONNECT
       0xD7,  // :scheme https
       0x27, 9 - 7, .. Text(":protocol")[1..], .. Text("webtransport"),
-      0x50, .. Text("skylight"),  // :authority, which the host does not look at
+      0x50, .. Text("hyprbeam"),  // :authority, which the host does not look at
       0x51, .. Text("/stream"),  // :path
     ];
     return [0x01, (byte)headers.Length, .. headers];

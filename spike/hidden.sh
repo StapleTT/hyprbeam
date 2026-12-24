@@ -4,7 +4,7 @@
 # Needs mutter and bubblewrap.
 # usage: hidden.sh COMMAND...
 set -euo pipefail
-dir=$(mktemp -d /tmp/sky-XXXX) # short, because the path of a socket has little room
+dir=$(mktemp -d /tmp/beam-XXXX) # short, because the path of a socket has little room
 cat >"$dir/hyprland.lua" <<'LUA'
 hl.monitor({ output = "", mode = "1280x720@60", position = "auto", scale = 1 })
 hl.config({ animations = { enabled = false }, misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
@@ -57,7 +57,7 @@ END
 chmod +x "$dir/bin/loginctl"
 export PATH="$dir/bin:$PATH" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
 unset XDG_SESSION_ID
-install -Dm600 "$(dirname "$0")/devices.json" "$dir/data/skylight/devices.json" # what drive.mjs is paired as
+install -Dm600 "$(dirname "$0")/devices.json" "$dir/data/hyprbeam/devices.json" # what drive.mjs is paired as
 export XDG_DATA_HOME=$dir/data XDG_RUNTIME_DIR=$dir HYPRLAND_INSTANCE_SIGNATURE=$signature WAYLAND_DISPLAY=$display
 unset DISPLAY
 sleep 0.5

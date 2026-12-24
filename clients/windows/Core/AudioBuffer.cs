@@ -1,4 +1,4 @@
-namespace Skylight.Core;
+namespace Hyprbeam.Core;
 
 /// <summary>Smooths out network delays between the decoder and the sound card. Safe to use from two threads.</summary>
 /// <remarks>Samples are 48 kHz stereo, and a frame is one sample for each side.</remarks>

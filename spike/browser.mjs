@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Open a skylight link in a headless Brave with a throwaway profile (or the Firefox at FIREFOX_PORT), watch for a while and report latency.
-// With the test picture ("skylight source") on the host, also check the number in every decoded frame.
-// COMMITS names the output of "skylight source", to measure from the moment the app drew.
+// Open a hyprbeam link in a headless Brave with a throwaway profile (or the Firefox at FIREFOX_PORT), watch for a while and report latency.
+// With the test picture ("hyprbeam source") on the host, also check the number in every decoded frame.
+// COMMITS names the output of "hyprbeam source", to measure from the moment the app drew.
 // CHECK=0 leaves out reading the numbers, which costs a slow browser time.
 // usage: browser.mjs LINK [SECONDS] [SCREENSHOT.png]
 import { readFileSync, writeFileSync } from "node:fs";
@@ -31,17 +31,17 @@ try {
       }
       return number;
     };
-    skylight.samples.length = 0; skylight.lost = 0; skylight.numbers = [];
-    if (${process.env.CHECK !== "0"}) skylight.onFrame = async (picture, frame) => {
+    hyprbeam.samples.length = 0; hyprbeam.lost = 0; hyprbeam.numbers = [];
+    if (${process.env.CHECK !== "0"}) hyprbeam.onFrame = async (picture, frame) => {
       const entry = { sequence: frame.sequence };
-      skylight.numbers.push(entry);
+      hyprbeam.numbers.push(entry);
       try { entry.top = await read(picture, 0); entry.bottom = await read(picture, picture.codedRect.height - (picture.codedRect.height - picture.visibleRect.height) - 24); }
       catch (e) { entry.error = String(e); }
       picture.close();
     };
   })()`);
   await wait(Number(seconds) * 1000);
-  const { samples, numbers, lost, text, size } = await evaluate(`({ samples: skylight.samples, numbers: skylight.numbers.slice(0, -3), lost: skylight.lost,
+  const { samples, numbers, lost, text, size } = await evaluate(`({ samples: hyprbeam.samples, numbers: hyprbeam.numbers.slice(0, -3), lost: hyprbeam.lost,
     text: document.getElementById("message").textContent + " | " + document.getElementById("stats").textContent.replaceAll("\\n", "; "), size: screen.width + "x" + screen.height })`);
   console.log("page:", text);
   if (screenshot) writeFileSync(screenshot, Buffer.from(await capture(), "base64"));

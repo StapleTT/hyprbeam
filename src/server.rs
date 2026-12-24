@@ -126,7 +126,7 @@ impl Host {
         }
         let id = visit.strip_prefix("return ").context("sent no visit")?;
         {
-            // It is empty after a new start of skylight.
+            // It is empty after a new start of hyprbeam.
             let mut latest = self.latest.lock().unwrap();
             ensure!(latest.is_empty() || *latest == id, "it was opened on another device");
             *latest = id.to_owned();
@@ -245,8 +245,8 @@ async fn serve(host: Arc<Host>, address: SocketAddr, identity: Identity, page_id
     for (i, address) in addresses.iter().enumerate() {
         println!("{} https://{address}/", if i == 0 { "open" } else { "  or" });
     }
-    // Skylight's own apps look for this. Without Avahi, the address has to be entered there.
-    let mut announcement = crate::helper(&["avahi-publish", "-s", &host.name, "_skylight._tcp", &address.port().to_string()]);
+    // Hyprbeam's own apps look for this. Without Avahi, the address has to be entered there.
+    let mut announcement = crate::helper(&["avahi-publish", "-s", &host.name, "_hyprbeam._tcp", &address.port().to_string()]);
     let _announced = (!address.ip().is_loopback()).then(|| announcement.stdout(Stdio::null()).stderr(Stdio::null()).spawn());
     let page =
         axum_server::from_tcp_rustls(listener, tls)?.serve(dashboard::routes(host.clone()).into_make_service_with_connect_info::<SocketAddr>());

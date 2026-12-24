@@ -1,5 +1,13 @@
 // What can be set for this device alone, which its browser keeps. src/settings.rs has what is set for the computer.
-const KEY = "skylight-settings";
+const KEY = "hyprbeam-settings";
+// Until December 2026 hyprbeam was called skylight. What a browser kept then moves along, so that it stays paired.
+try {
+  for (const old of ["skylight", "skylight-settings"]) {
+    const kept = localStorage.getItem(old);
+    if (kept !== null) localStorage.setItem(old.replace("skylight", "hyprbeam"), kept);
+    localStorage.removeItem(old);
+  }
+} catch {} // a browser that keeps nothing
 const USUAL = {
   fullscreen: true, // go there by itself
   sound: true,

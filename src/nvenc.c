@@ -5,7 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
-struct sky_nvenc {
+struct beam_nvenc {
   CudaFunctions *cuda;
   NvencFunctions *loader;
   NV_ENCODE_API_FUNCTION_LIST api;
@@ -30,7 +30,7 @@ struct sky_nvenc {
   } while (0)
 
 // Also takes an encoder that opened only halfway, or NULL. An open session would hang the process at exit.
-void sky_nvenc_close(struct sky_nvenc *e) {
+void beam_nvenc_close(struct beam_nvenc *e) {
   if (!e) {
     return;
   }
@@ -59,8 +59,8 @@ void sky_nvenc_close(struct sky_nvenc *e) {
 
 // `uuid` names the GPU that Vulkan uses. Takes over `fd`, an opaque Vulkan memory handle of `size` bytes.
 // Returns NULL when this GPU, driver or picture size does not work with NVENC.
-struct sky_nvenc *sky_nvenc_open(const uint8_t *uuid, int fd, uint64_t size, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fps, uint32_t bitrate, int preset) {
-  struct sky_nvenc *e = calloc(1, sizeof(*e));
+struct beam_nvenc *beam_nvenc_open(const uint8_t *uuid, int fd, uint64_t size, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fps, uint32_t bitrate, int preset) {
+  struct beam_nvenc *e = calloc(1, sizeof(*e));
   if (!e) {
     close(fd);
     return NULL;
@@ -169,12 +169,12 @@ fail:
   if (fd >= 0) {
     close(fd);
   }
-  sky_nvenc_close(e);
+  beam_nvenc_close(e);
   return NULL;
 }
 
 // Change the bitrate from the next frame on, without a key frame.
-int sky_nvenc_set_bitrate(struct sky_nvenc *e, uint32_t bitrate) {
+int beam_nvenc_set_bitrate(struct beam_nvenc *e, uint32_t bitrate) {
   e->config.rcParams.averageBitRate = bitrate;
   e->config.rcParams.vbvBufferSize = bitrate / e->init.frameRateNum;
   e->config.rcParams.vbvInitialDelay = bitrate / e->init.frameRateNum;
@@ -187,7 +187,7 @@ fail:
 }
 
 // Encode the buffer's current contents. The data stays valid until the next call.
-int sky_nvenc_encode(struct sky_nvenc *e, int idr, const void **data, size_t *length) {
+int beam_nvenc_encode(struct beam_nvenc *e, int idr, const void **data, size_t *length) {
   if (e->locked) {
     e->locked = 0;
     CHECK(e->api.nvEncUnlockBitstream(e->session, e->output));

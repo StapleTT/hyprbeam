@@ -75,7 +75,7 @@ fn configured_keymap() -> Result<(OwnedFd, u32)> {
     ensure!(output.status.success(), "xkbcli: {}", String::from_utf8_lossy(&output.stderr).trim());
     let mut keymap = output.stdout;
     keymap.push(0);
-    let file = memfd_create("skylight-keymap", MemfdFlags::CLOEXEC)?;
+    let file = memfd_create("hyprbeam-keymap", MemfdFlags::CLOEXEC)?;
     File::from(file.try_clone()?).write_all(&keymap)?;
     Ok((file, keymap.len() as u32))
 }

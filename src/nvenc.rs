@@ -6,7 +6,7 @@ use ash::vk;
 use std::ffi::{c_int, c_void};
 
 unsafe extern "C" {
-    fn sky_nvenc_open(
+    fn beam_nvenc_open(
         uuid: *const u8,
         fd: c_int,
         size: u64,
@@ -17,9 +17,9 @@ unsafe extern "C" {
         bitrate: u32,
         preset: c_int,
     ) -> *mut c_void;
-    fn sky_nvenc_encode(encoder: *mut c_void, idr: c_int, data: *mut *const u8, length: *mut usize) -> c_int;
-    fn sky_nvenc_set_bitrate(encoder: *mut c_void, bitrate: u32) -> c_int;
-    fn sky_nvenc_close(encoder: *mut c_void);
+    fn beam_nvenc_encode(encoder: *mut c_void, idr: c_int, data: *mut *const u8, length: *mut usize) -> c_int;
+    fn beam_nvenc_set_bitrate(encoder: *mut c_void, bitrate: u32) -> c_int;
+    fn beam_nvenc_close(encoder: *mut c_void);
 }
 
 pub struct Nvenc {
@@ -61,7 +61,7 @@ impl Nvenc {
             let fd = gpu
                 .external_memory
                 .get_memory_fd(&vk::MemoryGetFdInfoKHR::default().memory(memory).handle_type(opaque))?;
-            let session = Session(sky_nvenc_open(
+            let session = Session(beam_nvenc_open(
                 gpu.uuid.as_ptr(),
                 fd,
                 needs.size,
@@ -88,7 +88,7 @@ impl Nvenc {
 
     pub fn set_bitrate(&mut self, bitrate: u64) -> Result<()> {
         ensure!(
-            unsafe { sky_nvenc_set_bitrate(self.session.0, bitrate as u32) } == 0,
+            unsafe { beam_nvenc_set_bitrate(self.session.0, bitrate as u32) } == 0,
             "NVENC refused {bitrate} bits per second"
         );
         Ok(())
@@ -121,7 +121,7 @@ impl Nvenc {
         let (mut data, mut length) = (std::ptr::null(), 0);
         unsafe {
             ensure!(
-                sky_nvenc_encode(self.session.0, (idr || self.frame == 1) as c_int, &mut data, &mut length) == 0,
+                beam_nvenc_encode(self.session.0, (idr || self.frame == 1) as c_int, &mut data, &mut length) == 0,
                 "NVENC failed"
             );
             out.extend(std::slice::from_raw_parts(data, length));
@@ -135,6 +135,6 @@ struct Session(*mut c_void);
 
 impl Drop for Session {
     fn drop(&mut self) {
-        unsafe { sky_nvenc_close(self.0) }
+        unsafe { beam_nvenc_close(self.0) }
     }
 }

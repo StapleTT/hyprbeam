@@ -1,4 +1,4 @@
-//! skylight: stream a Hyprland output to a browser.
+//! hyprbeam: stream a Hyprland output to a browser.
 mod capture;
 mod clipboard;
 mod cursor;
@@ -45,7 +45,7 @@ fn main() -> Result<()> {
     }
     let [mode, output, encoder, quality, frames, fps, mbps, out] = args.as_slice() else {
         bail!(
-            "usage: skylight serve OUTPUT|virtual [ADDRESS:PORT]\n       skylight selftest auto|nvenc|vulkan [WIDTH HEIGHT]\n       skylight bench OUTPUT auto|nvenc|vulkan QUALITY FRAMES FPS MBPS OUT_PREFIX"
+            "usage: hyprbeam serve OUTPUT|virtual [ADDRESS:PORT]\n       hyprbeam selftest auto|nvenc|vulkan [WIDTH HEIGHT]\n       hyprbeam bench OUTPUT auto|nvenc|vulkan QUALITY FRAMES FPS MBPS OUT_PREFIX"
         );
     };
     if mode != "bench" {
@@ -106,7 +106,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// A program that ends together with skylight, even after a crash. Dropping it ends it as well.
+/// A program that ends together with hyprbeam, even after a crash. Dropping it ends it as well.
 fn helper(arguments: &[&str]) -> tokio::process::Command {
     let mut command = tokio::process::Command::new("setpriv");
     command

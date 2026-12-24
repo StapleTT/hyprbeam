@@ -43,7 +43,7 @@ impl Gpu {
         unsafe {
             let entry = ash::Entry::load()?;
             let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
-            let layers: Vec<_> = if std::env::var_os("SKYLIGHT_VALIDATE").is_some() {
+            let layers: Vec<_> = if std::env::var_os("HYPRBEAM_VALIDATE").is_some() {
                 vec![c"VK_LAYER_KHRONOS_validation".as_ptr()]
             } else {
                 vec![]

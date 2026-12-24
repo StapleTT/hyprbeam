@@ -24,7 +24,7 @@ try {
     console.log("connections:", await evaluate("made.length"));
   }
   const state = await evaluate(`(async () => {
-    const { context, speaker } = skylight.sound;
+    const { context, speaker } = hyprbeam.sound;
     if (!speaker) return "no speaker";
     const tap = \`registerProcessor("tap", class extends AudioWorkletProcessor { kept = []; process([input]) {
       if (input[0]) { this.kept.push(input[0].slice(), input[1].slice()); if (this.kept.length === 100) { this.port.postMessage([currentTime + 128 / sampleRate, this.kept]); this.kept = []; } } return true; } })\`;
@@ -34,7 +34,7 @@ try {
     node.port.onmessage = ({ data: [end, blocks] }) => {
       heard.start ??= end - (blocks.length / 2) * 128 / context.sampleRate;
       blocks.forEach((b, i) => (i % 2 ? heard.right : heard.left).push(b));
-      heard.reports.push([skylight.sound.report.waiting, skylight.sound.report.reserve, skylight.sound.report.speed, skylight.sound.delay(), skylight.sound.report.dropouts]);
+      heard.reports.push([hyprbeam.sound.report.waiting, hyprbeam.sound.report.reserve, hyprbeam.sound.report.speed, hyprbeam.sound.delay(), hyprbeam.sound.report.dropouts]);
     };
     speaker.connect(node);
     return context.state + ", output latency " + (context.outputLatency * 1000).toFixed(1) + " ms, base " + (context.baseLatency * 1000).toFixed(1);
@@ -42,7 +42,7 @@ try {
   console.log("page:", state);
   await wait(Number(seconds) * 1000);
   const result = await evaluate(`(() => {
-    const { context, clock } = skylight.sound;
+    const { context, clock } = hyprbeam.sound;
     const join = (blocks) => { const all = new Float32Array(blocks.length * 128); blocks.forEach((b, i) => all.set(b, i * 128)); return all; };
     const left = join(heard.left), right = join(heard.right);
     // What is left of the tone after taking a sine of its own frequency out of every 10 ms.
@@ -57,7 +57,7 @@ try {
     for (let i = 0; i < right.length; i++) if (Math.abs(right[i]) > 0.1) { bursts.push(i); i += 12000; }
     const t = context.getOutputTimestamp();
     const toHost = (i) => ((heard.start + i / 48000 - t.contextTime) * 1000 + t.performanceTime) * 1000 + clock.offset;
-    return { length: left.length / 48000, snr: 10 * Math.log10(signal / noise), bad, blocks: Math.floor(left.length / 480), bursts: bursts.map(toHost), report: skylight.sound.report, reports: heard.reports, timeline: heard.reports, stats: document.getElementById("stats").textContent.split("\\n").at(-1) };
+    return { length: left.length / 48000, snr: 10 * Math.log10(signal / noise), bad, blocks: Math.floor(left.length / 480), bursts: bursts.map(toHost), report: hyprbeam.sound.report, reports: heard.reports, timeline: heard.reports, stats: document.getElementById("stats").textContent.split("\\n").at(-1) };
   })()`);
   const sent = bursts.split("\n").filter(Boolean).map(Number);
   const delays = result.bursts.map((b) => (b - sent.findLast((s) => s < b)) / 1000).sort((a, b) => a - b);

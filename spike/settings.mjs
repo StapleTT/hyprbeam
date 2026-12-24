@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Change the settings on the dashboard like a person would, and check that skylight does what they say.
+// Change the settings on the dashboard like a person would, and check that hyprbeam does what they say.
 // usage: hidden.sh settings.mjs
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAIRED, startBrowser, wait } from "./drive.mjs";
 
-if (!process.env.XDG_RUNTIME_DIR.startsWith("/tmp/sky-")) throw new Error("run this with hidden.sh, or it turns your screens off");
+if (!process.env.XDG_RUNTIME_DIR.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it turns your screens off");
 const here = dirname(fileURLToPath(import.meta.url));
 const port = 48138;
 const address = process.env.ADDRESS ?? "127.0.0.1";
@@ -33,7 +33,7 @@ const until = async (what, limit, done) => {
 };
 
 const LOCKER = `qs -p ${join(here, "lock.qml")}`;
-const host = spawn(join(here, "../target/release/skylight"), ["serve", "virtual", `${address}:${port}`], { stdio: "ignore", env: { ...process.env, LOCKER } });
+const host = spawn(join(here, "../target/release/hyprbeam"), ["serve", "virtual", `${address}:${port}`], { stdio: "ignore", env: { ...process.env, LOCKER } });
 let viewer;
 try {
   await wait(1000);
@@ -43,7 +43,7 @@ try {
   const click = (selector) => viewer.evaluate(`void document.querySelector(${JSON.stringify(selector)}).click()`, true);
   const choose = (name, value) => viewer.evaluate(`void ((field) => { field.value = "${value}"; field.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("[name=${name}]"))`);
   const shown = () => viewer.evaluate(`Object.fromEntries([...document.querySelectorAll("#host-settings [name]")].map((f) => [f.name, f.type === "checkbox" ? f.checked : Number(f.value)]))`);
-  const saved = () => JSON.parse(readFileSync(join(process.env.XDG_DATA_HOME, "skylight/settings.json")));
+  const saved = () => JSON.parse(readFileSync(join(process.env.XDG_DATA_HOME, "hyprbeam/settings.json")));
   const request = (method, path, body, secret = "spike") => viewer.evaluate(`fetch("/api/${path}", { method: "${method}", headers: { "content-type": "application/json", authorization: "Bearer ${secret}" }, body: ${JSON.stringify(JSON.stringify(body))} }).then((a) => a.status)`);
 
   await viewer.resize(1280, 800, 1);
@@ -68,7 +68,7 @@ try {
   await until("the address leads back to the settings", 5000, () => isShown("settings"));
   const wanted = { lock: false, wait: 30, silence: true, pairing: false };
   check("the computer's are still there", await shown(), wanted);
-  check("this device's as well", await viewer.evaluate(`JSON.parse(localStorage.getItem("skylight-settings"))`), { fullscreen: false, sound: false, clipboard: false, scale: 2, most: 5, stats: false });
+  check("this device's as well", await viewer.evaluate(`JSON.parse(localStorage.getItem("hyprbeam-settings"))`), { fullscreen: false, sound: false, clipboard: false, scale: 2, most: 5, stats: false });
 
   check("only paired devices change them", await request("PUT", "settings", wanted, "wrong"), 401);
   check("not to a wait that is too short", await request("PUT", "settings", { ...wanted, wait: 0 }), 400);
@@ -84,18 +84,18 @@ try {
   await until("the stream starts", 8000, () => viewer.evaluate(`!document.getElementById("player").inert && document.getElementById("message").textContent === ""`));
   await wait(1500);
   check("not in full screen", await viewer.evaluate("!!document.fullscreenElement"), false);
-  check("with larger text", screens(), "SKYLIGHT 2");
-  check("within the limit", await viewer.evaluate("Math.max(...skylight.samples.map((s) => s.bitrate))"), 5000);
-  check("without sound and measurements", await viewer.evaluate(`[skylight.sound ?? null, document.getElementById("stats").checkVisibility(), document.getElementById("sound").hidden]`), [null, false, true]);
+  check("with larger text", screens(), "HYPRBEAM 2");
+  check("within the limit", await viewer.evaluate("Math.max(...hyprbeam.samples.map((s) => s.bitrate))"), 5000);
+  check("without sound and measurements", await viewer.evaluate(`[hyprbeam.sound ?? null, document.getElementById("stats").checkVisibility(), document.getElementById("sound").hidden]`), [null, false, true]);
   check("the clipboards stay apart", await viewer.evaluate(`((clipboard, said = []) => {
     clipboard.say = (line) => said.push(line);
     clipboard.toHost("from here");
     clipboard.fromHost("from there");
     return [said, clipboard.waiting];
-  })(skylight.clipboard)`), [[], null]);
+  })(hyprbeam.clipboard)`), [[], null]);
   await click("#stop");
   await wait(25000);
-  check("the screens stay off for the chosen time", screens(), "SKYLIGHT 2");
+  check("the screens stay off for the chosen time", screens(), "HYPRBEAM 2");
   await until("they are back after it", 9000, () => screens() === before);
   await wait(1500);
   check("and not locked", isLocked(), false);
