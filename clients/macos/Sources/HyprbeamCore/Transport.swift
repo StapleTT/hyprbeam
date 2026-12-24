@@ -12,12 +12,16 @@ public final class Transport: @unchecked Sendable {
   /// The connection is gone. Comes once, unless it was closed on purpose.
   public var onEnd: (Error?) -> Void = { _ in }
 
+  /// How many one-way streams the host may have open. Each frame and sound has its own.
+  private static let streams = 1000
+
   private let queue: DispatchQueue
   private let group: NWConnectionGroup
   private let hello: String
   private var kept: [NWConnection] = []  // the session ends with them
   private var incoming: [ObjectIdentifier: (stream: NWConnection, content: Data)] = [:]
   private var rest = Data()  // of the last line
+  private var finished = 0  // one-way streams
   private var ended = false
   private let lines = Locked<NWConnection?>(nil)
 
@@ -31,7 +35,7 @@ public final class Transport: @unchecked Sendable {
     let options = NWProtocolQUIC.Options(alpn: [WebTransport.alpn])
     options.idleTimeout = 10_000
     options.initialMaxData = 1 << 24
-    options.initialMaxStreamsUnidirectional = 1000  // each frame and sound has its own
+    options.initialMaxStreamsUnidirectional = Self.streams
     options.initialMaxStreamDataUnidirectional = 1 << 22
     options.initialMaxStreamDataBidirectionalLocal = 1 << 22  // a copied text can be long
     let refuse = Locked<() -> Void>({})
@@ -173,6 +177,10 @@ public final class Transport: @unchecked Sendable {
       guard isComplete || error != nil else { return self.receive(stream) }
       let content = self.incoming.removeValue(forKey: id)?.content
       stream.cancel()
+      // The system counts all there ever were, and leaves it to apps to allow more.
+      self.finished += 1
+      let quic = self.lines.value?.metadata(definition: NWProtocolQUIC.definition) as? NWProtocolQUIC.Metadata
+      quic?.localMaxStreamsUnidirectional = Self.streams + self.finished
       // After an error the rest is missing: the host gave this one up.
       if error == nil, let content = content.flatMap(WebTransport.content) { self.onMessage(content) }
     }

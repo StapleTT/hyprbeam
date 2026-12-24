@@ -45,7 +45,10 @@ async fn serve(connection: Connection) -> Result<()> {
             // One stream for each message, like frames
             "many" => {
                 for number in 0..rest.parse::<u32>()? {
-                    send(&connection, &number.to_le_bytes()).await?;
+                    let mut stream = connection.open_uni().await?.await?;
+                    stream.write_all(&number.to_le_bytes()).await?;
+                    // This waits until the app has it, which the real host does not do either.
+                    tokio::spawn(async move { stream.finish().await });
                 }
             }
             "large" => send(&connection, &vec![7; rest.parse()?]).await?,
