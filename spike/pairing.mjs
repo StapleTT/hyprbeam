@@ -18,6 +18,8 @@ const data = mkdtempSync(join(folder, "pairing-")); // nobody is paired yet
 const port = 48132;
 const lock = join(here, "lock.qml");
 const LOCKER = `qs -p ${lock}`;
+const isLocked = () => execFileSync("hyprctl", ["locked"]).toString().trim() === "true";
+const unlock = () => execFileSync("qs", ["-p", lock, "ipc", "call", "lock", "unlock"], { timeout: 5000 });
 let failed = 0;
 const check = (what, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -117,6 +119,9 @@ try {
   await until("it starts again", 8000, isStreaming);
   await viewer.evaluate("void history.back()");
   await until("the browser's back button ends it too", 5000, async () => /Start streaming/.test(await text()));
+  await wait(1500);
+  check("which locks the computer", isLocked(), true);
+  unlock();
   await click("#start");
   await until("and again", 8000, isStreaming);
   await viewer.evaluate("void setTimeout(() => location.reload(), 50)");
@@ -141,6 +146,7 @@ try {
   await click("#retry");
   await until("trying again asks to pair again", 5000, async () => /Pair this device/.test(await text()));
   await wait(5000);
+  unlock(); // removing it also ended its stream
   await click("#ask .primary");
   await until("a new code", 3000, () => codes().length === 3);
   await enter(codes()[2]);
@@ -162,11 +168,10 @@ try {
   await serve();
   await until("still paired after a new start", 9000, async () => /Ready/.test(await text()));
 
-  const isLocked = () => execFileSync("hyprctl", ["locked"]).toString().trim() === "true";
   if (!isLocked()) execFileSync("loginctl", ["lock-session"], { env: { ...process.env, LOCKER } }); // hyprbeam may have done it
   await until("locked", 5000, isLocked);
   check("no codes while the computer is locked", [await answer("POST", "code", { body: "{}" }), codes()], [409, []]);
-  execFileSync("qs", ["-p", lock, "ipc", "call", "lock", "unlock"], { timeout: 5000 });
+  unlock();
   await wait(300);
   await api("POST", "code", { body: "{}" });
   const guesses = [];

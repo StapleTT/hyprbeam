@@ -85,9 +85,9 @@ final class TransportTests: XCTestCase {
 
     let closed = expectation(description: "closed")
     let start = Date()
-    transport.close { closed.fulfill() }
+    transport.close(leaving: true) { closed.fulfill() }
     wait(for: [closed], timeout: 5)
-    XCTAssertTrue(readLine().hasPrefix("/stream ended: "))
+    XCTAssertEqual(readLine(), "/stream ended: goodbye")
     XCTAssertLessThan(Date().timeIntervalSince(start), 2, "the host has to notice at once")
     XCTAssertFalse(transport.send("too late"))
   }

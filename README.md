@@ -76,7 +76,7 @@ window scaling (of the virtual screen), a data limit (2 to 50 Mbps for the pictu
 the picture.
 
 **The computer** is kept in `~/.local/share/hyprbeam/settings.json` (`src/settings.rs`) and counts at once, for every device: lock when the
-stream ends, the lock delay (10 seconds to 10 minutes, during which its screens stay off; it also counts without locking), mute speakers while
+stream ends, the lock delay after a lost connection (10 seconds to 10 minutes, during which its screens stay off; it also counts without locking), mute speakers while
 streaming, and allow new devices to pair.
 
 - Any paired device can change these, as it can use the mouse and keyboard anyway.
@@ -102,13 +102,16 @@ only your own devices can reach. With [Tailscale](https://tailscale.com), on bot
 It follows the window when that changes, in about 0.7 seconds. While somebody watches, **the computer's own screens are off**
 and their windows are on the virtual one, so nobody in the room sees them.
 
-Ten seconds after the last viewer has left (see Settings), **the computer is locked**, and then everything goes back: the screens, their
-windows and the cursor theme. That also happens when hyprbeam is stopped or crashes. Whoever connects again has to unlock it.
+As soon as the viewer disconnects, **the computer is locked**, and then everything goes back: the screens, their windows and the
+cursor theme. That takes less than a second. It also happens when hyprbeam is stopped or crashes. Whoever connects again has to unlock it.
+
+The apps and the page say so when somebody disconnects. After closing the page it takes 4 seconds, because that looks the same as loading
+it again. After a lost connection the host waits for the lock delay in the settings, 10 seconds at first.
 
 - It locks with `loginctl lock-session`, which hypridle and others listen to. If that does nothing for 3 seconds, it starts
   hyprlock. If the computer still is not locked then, the screens come back anyway and hyprbeam says so.
 - Screens that were asleep go back to sleep.
-- A viewer who vanishes without a word is noticed after 10 seconds, so then it takes 10 more.
+- A viewer who vanishes without a word is noticed after 10 seconds, and the lock delay starts then.
 - The way back is `hyprctl reload`, which also undoes other settings that were only made with `hyprctl`.
 - Sizes are rounded down by a few pixels where the scale needs it, and scales to quarters. H.264 allows up to 4096 pixels.
 - It needs Hyprland with a configuration in Lua.
@@ -165,8 +168,8 @@ Text only, up to 1 MiB, with `wl-clipboard`.
 ## Sound
 
 The page plays what the computer plays, as 160 kbps Opus. The computer's own speakers are muted while somebody
-watches, and turned on again 30 seconds after the last viewer left (or after the wait in the settings, if that is longer), or at once when hyprbeam ends, even by a crash. Speakers
-that were muted before stay muted. After a power cut they may have to be turned on by hand. Somebody at the computer can turn
+watches. They are turned on again a second after the screens when somebody disconnects, 30 seconds after a lost connection (or after
+the lock delay, if that is longer), and at once when hyprbeam ends, even by a crash. Speakers that were muted before stay muted. After a power cut they may have to be turned on by hand. Somebody at the computer can turn
 them on at any time.
 
 Neither muting nor the volume changes what the page gets, and switching to another output is followed. It needs

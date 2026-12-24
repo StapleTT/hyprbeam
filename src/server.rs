@@ -13,6 +13,7 @@
 //! something at least every second, such as `hold`, or the host releases it. The host says `bye REASON` before it ends a stream.
 //! Both say `clipboard TEXT` with the text of `clipboard::escape`, the host when something was copied there and the browser
 //! before a paste. Without text, something was copied that is not passed on.
+//! `leave` is the last line when somebody disconnects, so that the host gives the screens back at once.
 //!
 //! Each video frame comes on its own unidirectional stream: a 28-byte little-endian header (sequence u32, flags u32 with
 //! bit 0 for key frames and bit 1 for repeats of a still picture, time shown and time encoded in microseconds as u64,
@@ -44,6 +45,7 @@ use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
 use wtransport::endpoint::IncomingSession;
+use wtransport::error::ConnectionError;
 use wtransport::quinn;
 use wtransport::tls::{Certificate, CertificateChain, PrivateKey};
 use wtransport::{Connection, Endpoint, Identity, RecvStream, SendStream, ServerConfig, VarInt};
@@ -98,6 +100,8 @@ pub struct Host {
     output: String,
     commands: Sender<Command>,
     viewers: watch::Sender<usize>,
+    /// How long to wait for the last viewer to come back, if it did not just vanish.
+    patience: Mutex<Option<Duration>>,
     /// The id of each viewer's device. The last one has the stream.
     watching: Mutex<Vec<String>>,
     /// The name of the browser that opened the stream last.
@@ -146,11 +150,15 @@ impl Host {
     }
 }
 
+/// A page that is loading again is back within this time.
+const RELOAD: Duration = Duration::from_secs(4);
+
 /// Counts a viewer for as long as it exists.
 struct Counted<'a>(&'a Host, String);
 
 impl<'a> Counted<'a> {
     fn new(host: &'a Host, device: String) -> Self {
+        *host.patience.lock().unwrap() = None;
         host.watching.lock().unwrap().push(device.clone());
         host.viewers.send_modify(|count| *count += 1);
         Self(host, device)
@@ -186,6 +194,7 @@ pub fn run(output: &str, address: SocketAddr) -> Result<()> {
         output: output.clone(),
         commands,
         viewers: watch::Sender::new(0),
+        patience: Mutex::default(),
         watching: Mutex::default(),
         latest: Mutex::default(),
         screen: is_virtual.then_some(screen),
@@ -195,7 +204,7 @@ pub fn run(output: &str, address: SocketAddr) -> Result<()> {
     tokio::runtime::Runtime::new()?.block_on(async {
         if is_virtual {
             let host = host.clone();
-            tokio::spawn(async move { display::run(host.viewers.subscribe(), requests, &host.settings).await });
+            tokio::spawn(async move { display::run(host.viewers.subscribe(), requests, &host.settings, &host.patience).await });
         }
         serve(host, address, identity, page_identity(&folder)?).await
     })
@@ -221,7 +230,10 @@ async fn serve(host: Arc<Host>, address: SocketAddr, identity: Identity, page_id
         }
     });
 
-    tokio::spawn(speakers::silence_while_watched(host.viewers.subscribe(), host.settings.follow()));
+    tokio::spawn({
+        let host = host.clone();
+        async move { speakers::silence_while_watched(host.viewers.subscribe(), host.settings.follow(), &host.patience).await }
+    });
 
     let tls = axum_server::tls_rustls::RustlsConfig::from_der(
         page_identity.certificate_chain().as_slice().iter().map(|c| c.der().to_vec()).collect(),
@@ -350,6 +362,8 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
         () = host.devices.removed(&device.id) => Ok(Ended::Removed),
         _ = connection.closed() => Ok(Ended::Left),
     };
+    // Looked at first, as a goodbye closes it too.
+    let is_closed = matches!(result, Ok(Ended::Left) | Err(_)) && is_closed(&connection).await;
     if let Ok(Ended::TakenOver) = result {
         say_goodbye(&connection, &mut reply, "it was opened on another device").await;
     } else if let Ok(Ended::Removed) = result {
@@ -357,13 +371,36 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
     } else if let Err(error) = &result {
         say_goodbye(&connection, &mut reply, &format!("{error:#}")).await;
     }
-    connection.close(VarInt::from_u32(0), b"");
-    eprintln!("{}: left", connection.remote_address());
+    let (patience, word) = match result {
+        Ok(Ended::Disconnected | Ended::Removed) => (Some(Duration::ZERO), "disconnected"),
+        Ok(Ended::TakenOver) => (None, "has lost the stream to another device"),
+        _ if is_closed => (Some(RELOAD), "closed the page"),
+        _ => (None, "vanished"),
+    };
+    // After a reload, the new page may be here already.
+    if *host.viewers.borrow() == 1 {
+        *host.patience.lock().unwrap() = patience;
+    }
+    connection.close(VarInt::from_u32(0), b""); // which also tells the viewer that its goodbye has arrived
+    eprintln!("{}: {word}", connection.remote_address());
     result.map(|_| ())
 }
 
+/// Whether the viewer closed the connection, as browsers do for a page that is closed or loaded again. Otherwise it was lost.
+async fn is_closed(connection: &Connection) -> bool {
+    let reason = tokio::time::timeout(Duration::from_millis(300), connection.closed()).await; // the stream may end a little earlier
+    // When the viewer ends the session, wtransport closes the connection itself.
+    matches!(
+        reason,
+        Ok(ConnectionError::ApplicationClosed(_) | ConnectionError::ConnectionClosed(_) | ConnectionError::LocallyClosed)
+    )
+}
+
 enum Ended {
+    /// Without a word, so it may come back.
     Left,
+    /// The viewer wanted to.
+    Disconnected,
     TakenOver,
     /// The device was removed from the list.
     Removed,
@@ -436,6 +473,7 @@ async fn answer(
                     }
                 });
             }
+            None if line == "leave" => return Ok(Ended::Disconnected),
             None if line == "hold" => {}
             None if line == "release" => input.release_all()?,
             Some(("ping", echo)) => reply.write_all(format!("pong {echo} {}\n", now() / 1000).as_bytes()).await?,

@@ -32,6 +32,7 @@ try {
   let steady = true;
   for (let i = 0; i < 20; i++) { steady &&= muted(first) && muted(second); await wait(100); }
   check("stay off when the page is loaded again", steady);
+  process.kill(browser.pid, "SIGKILL"); // without a word
   await browser.close();
   await wait(24000);
   check("still off 24 s after the last viewer", muted(first) && muted(second));
@@ -49,6 +50,10 @@ try {
   check("what the user muted is left alone", muted(first));
   await silence(true); await wait(700);
   check("off at once when they are again", muted(second));
+  await browser.evaluate("document.getElementById('stop').click()"); await wait(2000);
+  check("on soon after disconnecting", !muted(second));
+  await browser.evaluate("document.getElementById('start').click()"); await wait(2000);
+  check("off when streaming again", muted(second));
   sh(`wpctl set-default ${first}`); await wait(1000);
   sh(`kill -KILL ${host}`); await wait(700);
   check("on again when hyprbeam is killed", !muted(second));

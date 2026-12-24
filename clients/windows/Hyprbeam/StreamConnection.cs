@@ -53,6 +53,9 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
   private readonly CancellationTokenSource stop = new();
   private volatile StreamRequest request = request;
   private volatile Session? session;
+  /// <summary>The same from the moment when the host knows this PC.</summary>
+  private volatile Session? greeted;
+  private volatile bool isLeaving;
   private Way? way;
   private bool started;
 
@@ -84,7 +87,7 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
       } catch (EndedException e) {
         return (e.End, e.Message);
       } catch (Exception e) when (e is QuicException or AuthenticationException or OperationCanceledException or IOException or SocketException or HttpRequestException or ProblemException) {
-        if (stop.IsCancellationRequested) return (StreamEnd.Closed, "");
+        if (isLeaving) return (StreamEnd.Closed, "");
         if (trust.SawAnother) return (StreamEnd.Changed, "");
         if (!started || retry.Next(Time.Awake) is not { } wait) return (StreamEnd.Failed, PairingClient.Explain(e));
         Log.Write($"connection lost, retrying: {e.Message}");
@@ -94,8 +97,12 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
     }
   }
 
-  /// <summary>End the stream on purpose.</summary>
-  public void Close() => stop.Cancel();
+  /// <summary>End the stream on purpose, and tell the host, so that it does not wait for this PC to come back.</summary>
+  public void Close() {
+    isLeaving = true;
+    if (greeted?.Outgoing.Writer.TryWrite("leave") ?? false) stop.CancelAfter(500);  // the host closes the connection before that, unless it is out of reach
+    else stop.Cancel();
+  }
 
   /// <summary>Send a line, see <see cref="InputMessage"/>. Without a connection it is dropped.</summary>
   public void Send(string line) => session?.Outgoing.Writer.TryWrite(line);
@@ -207,6 +214,7 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
       }
     }
 
+    greeted = current;
     async Task Ask() {
       for (var count = 0;; count++) {
         var now = Time.Now;
@@ -262,6 +270,7 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
     try {
       await await Task.WhenAny(Listen(), Speak(), Ask(), Receive(), failed.Task);
     } finally {
+      greeted = null;
       over.Cancel();
       lock (gate) isOver = true;
       try { await connection.CloseAsync(0x100); } catch (QuicException) { }  // it is gone already

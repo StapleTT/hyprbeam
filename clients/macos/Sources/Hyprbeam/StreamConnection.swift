@@ -211,7 +211,7 @@ final class StreamConnection {
       let transport = self.transport
       self.transport = nil
       self.end(nil)
-      if let transport { transport.close(done: done) } else { done() }
+      if let transport { transport.close(leaving: true, done: done) } else { done() }
     }
   }
 

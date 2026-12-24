@@ -60,6 +60,7 @@ async fn serve(connection: Connection) -> Result<()> {
                 stream.reset(VarInt::from_u32(0)).ok().context("cannot reset")?;
                 send(&connection, b"whole").await?;
             }
+            "leave" => anyhow::bail!("goodbye"),
             "bye" => {
                 reply.write_all(b"bye now\n").await?;
                 reply.finish().await?;

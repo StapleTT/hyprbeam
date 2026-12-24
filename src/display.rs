@@ -7,6 +7,7 @@ use crate::theme;
 use anyhow::{Context, Result, bail, ensure};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -67,8 +68,8 @@ same=$(hyprctl monitors all | awk -v name="$1" '
   own && $1 == "scale:" { print "mode = \"" mode "\", scale = " $2; exit }')
 [ "$same" ] && same="; eval hl.monitor({ output = \"$1\", position = \"auto\", $same })"
 hyprctl --batch "reload $same"
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-  sleep 0.2
+for _ in $(seq 60); do
+  sleep 0.05
   hyprctl monitors | grep '^Monitor' | grep -qv "^Monitor $1 " && break
 done
 sleep 0.3
@@ -121,13 +122,18 @@ pub struct Request {
     pub done: oneshot::Sender<Result<()>>,
 }
 
-/// Never ends. `viewers` is how many there are. The screen stays for some time after the last one, so that reloading the page
-/// does not rearrange everything twice.
-pub async fn run(mut viewers: watch::Receiver<usize>, mut requests: mpsc::UnboundedReceiver<Request>, settings: &Store) {
+/// Never ends. `viewers` is how many there are. The screen stays for `patience` after the last one, or as long as the settings say
+/// if it just vanished, so that a short interruption does not rearrange everything twice.
+pub async fn run(
+    mut viewers: watch::Receiver<usize>,
+    mut requests: mpsc::UnboundedReceiver<Request>,
+    settings: &Store,
+    patience: &Mutex<Option<Duration>>,
+) {
     while viewers.wait_for(|count| *count > 0).await.is_ok() {
         let mut restorer = None;
         tokio::select! {
-            () = unwatched(&mut viewers, || settings.get().wait()) => {}
+            () = unwatched(&mut viewers, || patience.lock().unwrap().unwrap_or(settings.get().wait())) => {}
             () = hold(&mut requests, &mut restorer, &settings.path) => {}
         }
         if let Some(mut restorer) = restorer {

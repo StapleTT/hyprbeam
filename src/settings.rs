@@ -11,7 +11,7 @@ use tokio::sync::watch;
 pub struct Settings {
     /// Lock the computer after the last viewer has left. display.rs also reads this from the file.
     pub lock: bool,
-    /// Seconds between that and everything going back to normal.
+    /// Seconds between a lost connection and everything going back to normal. It is immediate when the viewer disconnects.
     pub wait: u64,
     /// Keep the computer's own speakers silent while somebody watches.
     pub silence: bool,

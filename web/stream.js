@@ -474,7 +474,10 @@ async function watch(transport, hello, accepted) {
     stopFollowing();
     clipboard.stop.abort();
     player.stop();
-    transport.close();
+    const isOver = leaving.signal.aborted && say("leave");
+    // The host closes the connection as soon as it has heard that. It may be out of reach.
+    if (isOver) Promise.race([transport.closed.catch(() => {}), new Promise((done) => setTimeout(done, 1000))]).then(() => transport.close());
+    else transport.close();
     cursor = null;
     showCursor();
     statsBox.textContent = "";

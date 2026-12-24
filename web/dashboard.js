@@ -225,7 +225,6 @@ async function refresh() {
 let hostSettings = null;
 let saving = 0; // changes that are not saved yet
 let saved = Promise.resolve(); // after those before it
-const WAITS = { 10: "Ten seconds", 30: "Half a minute", 60: "A minute", 300: "Five minutes", 600: "Ten minutes" };
 
 const fill = (place, values) => place.querySelectorAll("[name]").forEach((field) => {
   if (field.type === "checkbox") field.checked = values[field.name];
@@ -234,9 +233,8 @@ const fill = (place, values) => place.querySelectorAll("[name]").forEach((field)
 const valueOf = (field) => (field.type === "checkbox" ? field.checked : Number(field.value));
 
 function showHostSettings({ host, virtual, settings: now }) {
-  const { lock, wait } = now;
   get("virtual").hidden = !virtual;
-  get("virtual").textContent = `The computer's own screens are off while you watch. ${WAITS[wait] ?? `${wait} seconds`} after you leave, ${lock ? "it locks and they come back on" : "they come back on, unlocked"}.`;
+  get("virtual").textContent = `The computer's own screens are off while you watch. When you disconnect, ${now.lock ? "the computer locks and they come back on" : "they come back on, unlocked"}.`;
   document.querySelectorAll("[data-virtual]").forEach((row) => (row.hidden = !virtual));
   for (const name of [get("host-title"), ...get("host-settings").querySelectorAll("bdi")]) name.textContent = host;
   if (saving) return;

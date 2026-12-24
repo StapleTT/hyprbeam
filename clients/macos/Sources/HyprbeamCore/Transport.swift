@@ -23,6 +23,7 @@ public final class Transport: @unchecked Sendable {
   private var rest = Data()  // of the last line
   private var finished = 0  // one-way streams
   private var ended = false
+  private var farewell: (() -> Void)?  // when the host has heard that the user disconnects
   private let lines = Locked<NWConnection?>(nil)
 
   /// - Parameters:
@@ -85,7 +86,11 @@ public final class Transport: @unchecked Sendable {
   }
 
   /// End the session on purpose, so that the host notices at once.
-  public func close(done: @escaping () -> Void = {}) {
+  ///
+  /// - Parameters:
+  ///   - leaving: The user disconnects, so the host should not wait for this Mac to come back.
+  ///   - done: The host has heard it, or cannot be reached.
+  public func close(leaving: Bool = false, done: @escaping () -> Void = {}) {
     queue.async {
       guard !self.ended, let lines = self.lines.value else {
         self.stop()
@@ -96,10 +101,14 @@ public final class Transport: @unchecked Sendable {
       let finish = {
         if finished { return }
         finished = true
+        self.farewell = nil
         self.stop()
         done()
       }
-      lines.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in self.queue.async(execute: finish) })
+      if leaving { self.farewell = finish }  // the host then ends the connection
+      lines.send(content: leaving ? Data("leave\n".utf8) : nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { error in
+        if !leaving || error != nil { self.queue.async(execute: finish) }
+      })
       self.queue.asyncAfter(deadline: .now() + 0.5, execute: finish)  // the network may be gone
     }
   }
@@ -157,7 +166,11 @@ public final class Transport: @unchecked Sendable {
 
   private func listen(_ stream: NWConnection) {
     stream.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] data, _, isComplete, error in
-      guard let self, !self.ended else { return }
+      guard let self else { return }
+      if self.ended {
+        if isComplete || error != nil { self.farewell?() } else if self.farewell != nil { self.listen(stream) }
+        return
+      }
       self.rest += data ?? Data()
       while let end = self.rest.firstIndex(of: 10) {
         let line = String(decoding: self.rest[..<end], as: UTF8.self)

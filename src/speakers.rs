@@ -2,6 +2,7 @@
 use crate::settings::Settings;
 use anyhow::{Context, Result, bail};
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
@@ -9,6 +10,8 @@ use tokio::sync::watch;
 
 /// The speakers stay off at least this long after the last viewer, so that a lost connection does not make a sudden noise.
 const LINGER: Duration = Duration::from_secs(30);
+/// Added to the time that the screens wait if that viewer did not just vanish, because locking usually takes less.
+const LOCKING: Duration = Duration::from_secs(1);
 
 /// Mutes the default output until its input is closed. That also happens when hyprbeam crashes, so the speakers never stay
 /// off because of that. Does nothing if the output is muted already.
@@ -21,8 +24,8 @@ cat >/dev/null
 wpctl set-mute "$id" 0
 "#;
 
-/// Never ends. `viewers` is how many there are.
-pub async fn silence_while_watched(mut viewers: watch::Receiver<usize>, settings: watch::Receiver<Settings>) {
+/// Never ends. `viewers` is how many there are, and `patience` how long the last one has to come back if it did not just vanish.
+pub async fn silence_while_watched(mut viewers: watch::Receiver<usize>, settings: watch::Receiver<Settings>, patience: &Mutex<Option<Duration>>) {
     let mut wanted = settings.clone();
     while viewers.wait_for(|count| *count > 0).await.is_ok() {
         let _ = wanted.wait_for(|s| s.silence).await;
@@ -30,8 +33,10 @@ pub async fn silence_while_watched(mut viewers: watch::Receiver<usize>, settings
             continue;
         }
         let mut muted = Vec::new();
-        // Not before the computer is locked.
-        let time = || settings.borrow().wait().max(LINGER);
+        let time = || match *patience.lock().unwrap() {
+            Some(patience) => patience + LOCKING,
+            None => settings.borrow().wait().max(LINGER),
+        };
         tokio::select! {
             () = unwatched(&mut viewers, time) => {}
             _ = wanted.wait_for(|s| !s.silence) => {}

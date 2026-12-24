@@ -53,6 +53,7 @@ async function brave() {
     close,
     pid: browser.pid,
     open: (url) => call("Page.navigate", { url }),
+    reload: () => call("Page.reload"),
     before: (source) => call("Page.addScriptToEvaluateOnNewDocument", { source }),
     evaluate: async (expression, userGesture = false) => {
       const { result, exceptionDetails } = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture });
@@ -76,6 +77,7 @@ async function firefox(port) {
     close: () => call("browser.close").catch(() => {}),
     before: (source) => call("script.addPreloadScript", { functionDeclaration: `() => { ${source} }` }),
     open: (url) => call("browsingContext.navigate", { context, url, wait: "complete" }),
+    reload: () => call("browsingContext.reload", { context, wait: "complete" }),
     evaluate: async (expression, userActivation = false) => {
       const answer = await call("script.evaluate", { expression: `(async () => JSON.stringify(await (${expression})))()`, target: { context }, awaitPromise: true, userActivation });
       if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.text);

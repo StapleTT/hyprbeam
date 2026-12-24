@@ -39,7 +39,7 @@ try {
   await wait(1000);
   viewer = await startBrowser({ isPaired: false });
   await viewer.before(PAIRED);
-  const isShown = (id) => viewer.evaluate(`!document.getElementById("${id}").hidden && !document.getElementById("dashboard").hidden`);
+  const isShown = (id) => viewer.evaluate(`document.getElementById("${id}")?.hidden === false && !document.getElementById("dashboard").hidden`);
   const click = (selector) => viewer.evaluate(`void document.querySelector(${JSON.stringify(selector)}).click()`, true);
   const choose = (name, value) => viewer.evaluate(`void ((field) => { field.value = "${value}"; field.dispatchEvent(new Event("change", { bubbles: true })); })(document.querySelector("[name=${name}]"))`);
   const shown = () => viewer.evaluate(`Object.fromEntries([...document.querySelectorAll("#host-settings [name]")].map((f) => [f.name, f.type === "checkbox" ? f.checked : Number(f.value)]))`);
@@ -79,7 +79,7 @@ try {
 
   await click("#close-settings");
   await until("back on the dashboard", 1000, () => isShown("home"));
-  check("which says what happens", await viewer.evaluate(`document.getElementById("virtual").textContent`), "The computer's own screens are off while you watch. Half a minute after you leave, they come back on, unlocked.");
+  check("which says what happens", await viewer.evaluate(`document.getElementById("virtual").textContent`), "The computer's own screens are off while you watch. When you disconnect, they come back on, unlocked.");
   await click("#start");
   await until("the stream starts", 8000, () => viewer.evaluate(`!document.getElementById("player").inert && document.getElementById("message").textContent === ""`));
   await wait(1500);
@@ -94,9 +94,17 @@ try {
     return [said, clipboard.waiting];
   })(hyprbeam.clipboard)`), [[], null]);
   await click("#stop");
-  await wait(25000);
-  check("the screens stay off for the chosen time", screens(), "HYPRBEAM 2");
-  await until("they are back after it", 9000, () => screens() === before);
+  await until("after disconnecting, the screens are back at once", 2000, () => screens() === before);
+
+  const lost = await startBrowser();
+  await lost.open(page);
+  await until("another browser has the stream", 8000, () => screens().startsWith("HYPRBEAM"));
+  await wait(1500);
+  process.kill(lost.pid, "SIGKILL");
+  await wait(33000); // up to 10 of them until the host notices
+  check("without a word, they stay off for the chosen time", screens().startsWith("HYPRBEAM"), true);
+  await until("they are back after it", 12000, () => screens() === before);
+  await lost.close();
   await wait(1500);
   check("and not locked", isLocked(), false);
 

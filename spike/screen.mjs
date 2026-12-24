@@ -261,10 +261,16 @@ try {
       await wait(1000);
     };
 
-    await viewer.open("about:blank");
+    let changed = false;
+    const stays = setInterval(() => { if (layout() !== "HYPRBEAM 1600x1000 1.25" || isLocked()) changed = true; }, 40);
+    await viewer.reload();
+    await wait(500);
+    await until("the picture is back after a reload", 8000, async () => (await size()) === "1600x1000");
     await wait(2000);
-    check("it stays for a moment", [layout(), isLocked()], ["HYPRBEAM 1600x1000 1.25", false]);
-    await until("then everything is as before, but locked", 15000, isBack);
+    check("which changed no screens and locked nothing", changed, false);
+    clearInterval(stays);
+    await viewer.open("about:blank");
+    await until("closing the page soon brings everything back, but locked", 6000, isBack);
     check("nobody could see anything in between", seen, false);
     check("the virtual screen had the scale of the others when they came back", [...together], ["1"]);
     check("nothing is held on the GPU any more", memory() < 50, true);
@@ -273,6 +279,11 @@ try {
     check("connecting does not unlock it", isLocked(), true);
     await unlock();
     check("the app is shown after unlocking", json("activeworkspace").id, 1);
+
+    await viewer.evaluate("document.getElementById('stop').click()");
+    await until("the Stop button does so at once", 2000, isBack);
+    await unlock();
+    await connect("a picture after that");
 
     host.kill("SIGKILL");
     await until("everything is as before after a crash", 6000, isBack);
