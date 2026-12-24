@@ -54,7 +54,10 @@ public final class Transport: @unchecked Sendable {
     group.stateUpdateHandler = { state in
       switch state {
       case .ready: self.ask()
-      case .waiting(let error), .failed(let error): self.end(error)
+      case .failed(let error): self.end(error)
+      case .waiting(let error):
+        // macOS says for a moment that the network is down before each connection, so this only counts when it lasts.
+        self.queue.asyncAfter(deadline: .now() + 3) { if self.kept.isEmpty { self.end(error) } }
       case .cancelled: self.end(nil)
       default: break
       }
