@@ -38,6 +38,14 @@ jobs:
       - name: Build for testing
         run: dotnet build Hyprbeam -c Debug -p:Platform=x64 -p:Testing=true
 
+      # The runner has no sound, so only what works without counts.
+      - name: Test the move from the old name
+        run: |
+          $app = Get-ChildItem Hyprbeam/bin -Recurse -Filter Hyprbeam.exe | Select-Object -First 1
+          Start-Process $app.FullName -ArgumentList "--self-test", "$PWD/self.txt" -Wait
+          Get-Content self.txt
+          if (-not (Select-String -Quiet "files of the old name: taken over once" self.txt)) { exit 1 }
+
       - name: Build
         run: dotnet publish Hyprbeam -c Release -p:Platform=x64 -o app
 

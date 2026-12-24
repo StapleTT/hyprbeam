@@ -1,4 +1,5 @@
 #if TESTING
+using Hyprbeam.Core;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 
