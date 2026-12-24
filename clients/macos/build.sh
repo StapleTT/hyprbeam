@@ -6,8 +6,9 @@ CONFIG=${CONFIG:-release}
 swift build -c "$CONFIG"
 APP=build/hyprbeam.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/"
+cp hyprbeam.icns "$APP/Contents/Resources/"
 cp "$(swift build -c "$CONFIG" --show-bin-path)/Hyprbeam" "$APP/Contents/MacOS/"
 codesign --force --sign "${SIGN_ID:--}" "$APP"
 echo "$APP"

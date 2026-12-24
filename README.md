@@ -1,3 +1,5 @@
+<img src="web/icon.svg" alt="" width="96">
+
 # hyprbeam
 
 Work on your Hyprland desktop from anywhere: in a browser tab, or in an app for [Windows](clients/windows/README.md) or [macOS](clients/macos/README.md).

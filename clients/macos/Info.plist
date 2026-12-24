@@ -5,6 +5,7 @@
   <key>CFBundleIdentifier</key><string>io.github.staplett.hyprbeam.client</string>
   <key>CFBundleName</key><string>hyprbeam</string>
   <key>CFBundleExecutable</key><string>Hyprbeam</string>
+  <key>CFBundleIconFile</key><string>hyprbeam</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>

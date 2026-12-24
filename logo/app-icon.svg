@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- web/icon.svg on a dark tile, with the margins that macOS wants. make.py makes the apps' icons from it. -->
+  <defs>
+    <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="146" y1="64" x2="146" y2="444"><stop stop-color="#7ba2ff"/><stop offset="1" stop-color="#c98fe0"/></linearGradient>
+    <linearGradient id="arch" gradientUnits="userSpaceOnUse" x1="330" y1="200" x2="364" y2="440"><stop offset=".35" stop-color="#ff85b5"/><stop offset="1" stop-color="#ffb070"/></linearGradient>
+    <linearGradient id="both" gradientUnits="userSpaceOnUse" x1="146" y1="190" x2="146" y2="444"><stop stop-color="#a9a6ff"/><stop offset="1" stop-color="#ffd0c0"/></linearGradient>
+    <clipPath id="overlap"><rect x="88" y="64" width="116" height="380" rx="58"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#19151f"/>
+  <g transform="translate(512 512) scale(1.27) translate(-256 -254)">
+    <path fill="url(#arch)" d="M88 314a168 168 0 0 1 336 0v72a58 58 0 0 1-116 0v-72a52 52 0 0 0-104 0v72a58 58 0 0 1-116 0z"/>
+    <rect x="88" y="64" width="116" height="380" rx="58" fill="url(#stem)"/>
+    <path clip-path="url(#overlap)" fill="url(#both)" d="M88 314a168 168 0 0 1 336 0v72a58 58 0 0 1-116 0v-72a52 52 0 0 0-104 0v72a58 58 0 0 1-116 0z"/>
+  </g>
+</svg>

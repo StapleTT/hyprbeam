@@ -1,9 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Evening light on a soft shape. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="56 54 400 400">
+  <!-- An h of two parts, the computer and the device, that overlap. -->
   <defs>
-    <linearGradient id="far" x1=".8" y1="0" x2=".3" y2="1"><stop stop-color="#7ba2ff"/><stop offset="1" stop-color="#ff8ec0"/></linearGradient>
-    <linearGradient id="near" x1=".7" y1="0" x2=".3" y2="1"><stop stop-color="#ff85b5"/><stop offset=".7" stop-color="#ffb070"/></linearGradient>
-    <clipPath id="shape"><rect x="1" y="1" width="30" height="30" rx="11"/></clipPath>
+    <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="146" y1="64" x2="146" y2="444"><stop stop-color="#7ba2ff"/><stop offset="1" stop-color="#c98fe0"/></linearGradient>
+    <linearGradient id="arch" gradientUnits="userSpaceOnUse" x1="330" y1="200" x2="364" y2="440"><stop offset=".35" stop-color="#ff85b5"/><stop offset="1" stop-color="#ffb070"/></linearGradient>
+    <linearGradient id="both" gradientUnits="userSpaceOnUse" x1="146" y1="190" x2="146" y2="444"><stop stop-color="#a9a6ff"/><stop offset="1" stop-color="#ffd0c0"/></linearGradient>
+    <clipPath id="overlap"><rect x="88" y="64" width="116" height="380" rx="58"/></clipPath>
   </defs>
-  <g clip-path="url(#shape)"><path fill="url(#far)" d="M0 0h32v32H0z"/><circle cx="12" cy="25" r="14" fill="url(#near)"/></g>
+  <path fill="url(#arch)" d="M88 314a168 168 0 0 1 336 0v72a58 58 0 0 1-116 0v-72a52 52 0 0 0-104 0v72a58 58 0 0 1-116 0z"/>
+  <rect x="88" y="64" width="116" height="380" rx="58" fill="url(#stem)"/>
+  <path clip-path="url(#overlap)" fill="url(#both)" d="M88 314a168 168 0 0 1 336 0v72a58 58 0 0 1-116 0v-72a52 52 0 0 0-104 0v72a58 58 0 0 1-116 0z"/>
 </svg>
