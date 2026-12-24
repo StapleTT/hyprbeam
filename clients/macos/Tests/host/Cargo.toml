@@ -10,3 +10,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "ti
 wtransport = { version = "0.7", default-features = false, features = ["quinn", "ring", "self-signed"] }
 
 [workspace]
+
+[patch.crates-io]
+wtransport = { path = "../../../../vendor/wtransport" }  # see its VENDORED.md

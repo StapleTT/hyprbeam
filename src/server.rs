@@ -680,6 +680,51 @@ mod tests {
         assert_eq!(addresses, ["192.168.1.10", "10.0.0.7", "100.64.0.9"]);
     }
 
+    /// macOS opens stream 0 and leaves it empty, so its app asks for the session on stream 4.
+    #[tokio::test]
+    async fn a_session_can_start_on_a_later_stream() {
+        use super::{Endpoint, Identity, ServerConfig, quinn};
+        let identity = Identity::self_signed(["localhost"]).unwrap();
+        let hash = identity.certificate_chain().as_slice()[0].hash();
+        let config = ServerConfig::builder()
+            .with_bind_address("127.0.0.1:0".parse().unwrap())
+            .with_identity(identity)
+            .build();
+        let host = Endpoint::server(config).unwrap();
+        let address = host.local_addr().unwrap();
+        let app = async {
+            let config = wtransport::ClientConfig::builder()
+                .with_bind_default()
+                .with_server_certificate_hashes([hash])
+                .build();
+            let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+            endpoint.set_default_client_config(config.quic_config().clone());
+            let connection = endpoint.connect(address, "localhost").unwrap().await.unwrap();
+            let mut control = connection.open_uni().await.unwrap();
+            control.write_all(&[0, 4, 5, 0xAB, 0x60, 0x37, 0x42, 1]).await.unwrap();
+            let _empty = connection.open_bi().await.unwrap();
+            let mut ask = connection.open_bi().await.unwrap();
+            let headers = b"\0\0\xCF\xD7\x27\x02:protocol\x0Cwebtransport\x50\x08hyprbeam\x51\x07/stream";
+            ask.0.write_all(&[&[1, headers.len() as u8], &headers[..]].concat()).await.unwrap();
+            let mut lines = connection.open_bi().await.unwrap();
+            lines.0.write_all(b"\x40\x41\x04hello").await.unwrap();
+            connection.closed().await;
+        };
+        let serve = async {
+            let session = host.accept().await.await.unwrap().accept().await.unwrap();
+            let (_reply, mut lines) = session.accept_bi().await.unwrap();
+            let mut heard = [0; 5];
+            lines.read_exact(&mut heard).await.unwrap();
+            assert_eq!(&heard, b"hello");
+        };
+        let both = async {
+            tokio::select! { () = app => panic!("ended"), () = serve => {} }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), both)
+            .await
+            .expect("the host never looked at the later stream");
+    }
+
     #[test]
     fn takes_only_two_numbers() {
         assert_eq!(super::pair::<u32>("30 1").unwrap(), (30, 1));

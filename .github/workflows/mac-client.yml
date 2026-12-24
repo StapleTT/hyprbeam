@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - clients/macos/**
+      - vendor/**
       - .github/workflows/mac-client.yml
   workflow_dispatch:
     inputs:
