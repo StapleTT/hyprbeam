@@ -115,7 +115,7 @@ const check = (what, got, want) => {
 };
 
 try {
-  const output = "SKYIN";
+  const output = "BEAMIN";
   execFileSync("hyprctl", ["output", "create", "headless", output]);
   await wait(300);
   execFileSync("hyprctl", ["eval", `hl.window_rule({ name = "app", match = { class = "brave.*" }, monitor = "${output}", fullscreen = true })`]);

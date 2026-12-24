@@ -7,6 +7,8 @@ set -euo pipefail
 dir=$(mktemp -d /tmp/beam-XXXX) # short, because the path of a socket has little room
 cat >"$dir/hyprland.lua" <<'LUA'
 hl.monitor({ output = "", mode = "1280x720@60", position = "auto", scale = 1 })
+-- What Hyprland picks for it where the configuration leaves the scale open
+hl.monitor({ output = "HYPRBEAM", mode = "preferred", position = "auto", scale = 2 })
 hl.config({ animations = { enabled = false }, misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
 LUA
 export XCURSOR_PATH="$dir/icons:$HOME/.local/share/icons:$HOME/.icons:/usr/share/icons" # the first is for writing

@@ -58,7 +58,15 @@ if ! locked && ! grep -q '"lock": false' "$4"; then
   fi
 fi
 [ "$2" ] && hyprctl setcursor "$2" "$3"
-hyprctl reload # the only way back to what the configuration says about each screen
+# The only way back to what the configuration says about each screen is to reload it. That is true for the virtual one as well,
+# and Hyprland may pick a large scale for it. Bars that open on the other screens meanwhile would draw their icons that large,
+# so it gets the size and scale of another one.
+same=$(hyprctl monitors all | awk -v name="$1" '
+  $1 == "Monitor" { own = $2 != name; mode = ""; next }
+  own && !mode { mode = $1 }
+  own && $1 == "scale:" { print "mode = \"" mode "\", scale = " $2; exit }')
+[ "$same" ] && same="; eval hl.monitor({ output = \"$1\", position = \"auto\", $same })"
+hyprctl --batch "reload $same"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
   sleep 0.2
   hyprctl monitors | grep '^Monitor' | grep -qv "^Monitor $1 " && break

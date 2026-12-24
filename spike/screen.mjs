@@ -238,7 +238,12 @@ try {
   } else {
     // The real screens must not come on before the computer is locked.
     let seen = false;
-    const watch = setInterval(() => { if (layout() !== "HYPRBEAM 1600x1000 1.25" && !isLocked()) seen = true; }, 40);
+    const together = new Set(); // scales of the virtual screen while others are on
+    const watch = setInterval(() => {
+      const now = layout();
+      if (now !== "HYPRBEAM 1600x1000 1.25" && !isLocked()) seen = true;
+      if (now.includes("REAL2")) for (const [, scale] of now.matchAll(/HYPRBEAM \S+ ([^\s,]+)/g)) together.add(scale);
+    }, 40);
     const isBack = () => layout() === before[0] && windows() === before[1] && isLocked() && json("activeworkspace").id === 1;
     const unlock = async () => {
       clearInterval(watch);
@@ -261,6 +266,7 @@ try {
     check("it stays for a moment", [layout(), isLocked()], ["HYPRBEAM 1600x1000 1.25", false]);
     await until("then everything is as before, but locked", 15000, isBack);
     check("nobody could see anything in between", seen, false);
+    check("the virtual screen had the scale of the others when they came back", [...together], ["1"]);
     check("nothing is held on the GPU any more", memory() < 50, true);
 
     await connect("a picture while it is locked");
