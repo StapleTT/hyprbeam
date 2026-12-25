@@ -3,7 +3,8 @@ import Foundation
 /// Works out when to swap pictures so the swap falls between two refreshes of the screen.
 ///
 /// Synced presents never tear, but macOS keeps them back for two refreshes or more. Unsynced ones reach the screen a few
-/// steady milliseconds after they are asked for, in the middle of a refresh. Asking that much earlier avoids both.
+/// steady milliseconds after they are asked for, in the middle of a refresh. Asking that much earlier avoids both, on screens
+/// with 60 Hz. Faster ones need synced presents, and this only paces them.
 public struct SwapClock {
   private var refresh = 0.0
   /// Seconds between two refreshes.

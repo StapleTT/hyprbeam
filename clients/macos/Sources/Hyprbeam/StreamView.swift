@@ -51,6 +51,7 @@ final class StreamView: NSView {
   private var drawableSize = CGSize.zero  // guarded by `lock`
   private var pictureSize = CGSize.zero  // of the newest picture; guarded by `lock`
   private var clock = SwapClock()  // guarded by `lock`
+  private var synced = false  // whether macOS keeps swaps from tearing; guarded by `lock`
   private var refreshes: CADisplayLink?
   /// Time set aside for drawing a picture before its swap. An M2 Air takes up to 4 ms with its GPU clocked down.
   private static let drawTime = 0.0045
@@ -74,7 +75,7 @@ final class StreamView: NSView {
     // One buffer is on screen and one waits for it. Without a third, a picture that arrives meanwhile blocks for a refresh.
     metalLayer.maximumDrawableCount = 3
     metalLayer.backgroundColor = .black
-    // `SwapClock` times the swaps instead: synced, they took 28 to 57 ms to reach an M2 Air's screen.
+    // `SwapClock` times the swaps instead: synced, they took 28 to 57 ms to reach an M2 Air's screen. See `refreshed` for faster ones.
     metalLayer.displaySyncEnabled = false
     layer = metalLayer
     wantsLayer = true
@@ -109,7 +110,14 @@ final class StreamView: NSView {
   }
 
   @objc private func refreshed(_ link: CADisplayLink) {
-    lock.withLock { clock.refreshed(at: link.timestamp, period: link.targetTimestamp - link.timestamp) }
+    // Timed swaps land up to 2 ms after the refresh. At 120 Hz that is a quarter of the way down the screen, where it shows as
+    // a tear, while the wait for a synced one is half as long as at 60. The window may move to another screen at any time.
+    let fast = (window?.screen?.maximumFramesPerSecond ?? 60) > 60
+    if metalLayer.displaySyncEnabled != fast { metalLayer.displaySyncEnabled = fast }
+    lock.withLock {
+      synced = fast
+      clock.refreshed(at: link.timestamp, period: link.targetTimestamp - link.timestamp)
+    }
   }
 
   /// Show a picture at the next refresh.
@@ -170,7 +178,8 @@ final class StreamView: NSView {
     encoder.endEncoding()
     drawable.addPresentedHandler { [weak self] shown in
       if shown.presentedTime > 0, let self {
-        self.lock.withLock { self.clock.swapped(at: shown.presentedTime) }
+        // A synced one always comes at a refresh, which says nothing about how early to ask.
+        self.lock.withLock { if !self.synced { self.clock.swapped(at: shown.presentedTime) } }
       }
       next.presented(shown.presentedTime)
     }
