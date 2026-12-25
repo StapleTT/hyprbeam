@@ -8,7 +8,8 @@ Work on your Hyprland desktop from anywhere: in a browser tab, or in an app for 
   The computer's own screens stay dark meanwhile, and its speakers silent.
 - **Locked when you leave.** Then your screens, windows, workspace and cursor theme come back.
 - **Your keys and cursors.** With the apps, Super and all your binds reach Hyprland. In the browser, your own cursor theme moves without delay.
-- **Fast.** Pictures go from Hyprland to the NVIDIA encoder without leaving the graphics card: 60 fps, about 20 to 30 ms on Wi-Fi.
+- **Fast.** Pictures go from Hyprland to the NVIDIA encoder without leaving the graphics card: 60 fps, or 120 in the Mac app on a screen
+  that shows them, about 20 to 30 ms on Wi-Fi.
 
 It is written for Hyprland alone and uses what Hyprland has: `hyprctl`, its Lua configuration, headless outputs and `ext-image-copy-capture`.
 It is young and experimental, and not made by or connected to the Hyprland project.
@@ -253,6 +254,8 @@ Lessons:
 - A link that suddenly gets much slower still causes one delay of 1 to 1.5 seconds, for what is already in its queue.
 - At this size a very busy picture has at least 170 kB per frame. On a slow link such pictures come at a lower frame rate,
   since the stream does not scale down: about 15 per second at 20 Mbps, 5 at 6 Mbps.
+- Browsers and the Windows app get 60 pictures per second on every screen. The Mac app gets up to 120, which share the same
+  bitrate, so fast movement is less sharp than at 60 when the data limit is reached.
 - The frame rate limit counts size, so an incompressible picture gets about 45 fps even at the full 50 Mbps.
 - Without a virtual screen, the computer's own screen shows everything to whoever sits in front of it.
 - No fallback for networks that block UDP, or browsers without WebTransport.

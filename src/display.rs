@@ -14,8 +14,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep};
 
 pub const NAME: &str = "HYPRBEAM";
-/// Twice the stream's rate, so that a picture never waits long for the next refresh.
-const REFRESH: u32 = 120;
+/// No viewer gets more pictures per second than this. For most it is twice the stream's rate, so that a picture never
+/// waits long for the next refresh.
+pub const REFRESH: u32 = 120;
 /// Longest wait for Hyprland to change its screens.
 const SETTLE: Duration = Duration::from_secs(3);
 /// Desktop shells ask for the list of screens after each change. If the next change comes before the answer, they may show

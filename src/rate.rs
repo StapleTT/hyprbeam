@@ -324,6 +324,7 @@ mod tests {
         least: u64,
         /// What the viewer wants.
         most: u64,
+        fps: u64,
     }
 
     impl Default for Link {
@@ -335,12 +336,15 @@ mod tests {
                 demand: MAX,
                 least: 0,
                 most: MAX,
+                fps: 60,
             }
         }
     }
 
     /// Outcome of each second: average target, and the longest delay beyond the round trip.
     fn play(link: Link, seconds: u64) -> Vec<(u64, u64)> {
+        let fps = link.fps;
+        let frame = 1_000_000_000 / fps;
         let mut rate = Rate::new(link.most);
         let mut arriving: BTreeMap<(u64, u32), ()> = BTreeMap::new();
         let (mut free_at, mut paid) = (0, 0);
@@ -348,9 +352,9 @@ mod tests {
         let (mut targets, mut worst) = (0, 0);
         let mut started_over = false;
         let mut sequence = 0;
-        for number in 0..(seconds * 60) as u32 {
+        for number in 0..(seconds * fps) as u32 {
             // Starts late, because time zero is special to nobody and should stay that way.
-            let now = 5_000 * MS + number as u64 * FRAME;
+            let now = 5_000 * MS + number as u64 * frame;
             while let Some(((at, arrived), ())) = arriving.pop_first() {
                 if at > now {
                     arriving.insert((at, arrived), ());
@@ -363,20 +367,20 @@ mod tests {
                 rate.abandoned(now);
                 arriving.clear();
                 free_at = now;
-                assert!(!started_over || number > 300, "gave up twice in a row");
+                assert!(!started_over || number as u64 > 5 * fps, "gave up twice in a row");
                 started_over = true;
             }
             targets += rate.target();
-            if number % 60 == 59 {
-                result.push((targets / 60, worst / MS));
+            if number as u64 % fps == fps - 1 {
+                result.push((targets / fps, worst / MS));
                 (targets, worst) = (0, 0);
             }
             // As the pipeline does: a frame over its share of the bitrate makes the next one wait.
-            if now + FRAME < paid || now < rate.busy_until() {
+            if now + frame < paid || now < rate.busy_until() {
                 continue;
             }
-            let bytes = (rate.target().min(link.demand) / 8 / 60).max(link.least);
-            paid = now.max(paid) + (bytes * 8 * 1_000_000_000 / (rate.target() * 11 / 10)).max(FRAME * 15 / 16);
+            let bytes = (rate.target().min(link.demand) / 8 / fps).max(link.least);
+            paid = now.max(paid) + (bytes * 8 * 1_000_000_000 / (rate.target() * 11 / 10)).max(frame * 15 / 16);
             rate.sent(now, sequence, bytes as usize, link.round_trip);
             free_at = free_at.max(now);
             let mut left = bytes * 8 * 1000; // thousandths of a bit, so that a step of a microsecond counts
@@ -396,7 +400,7 @@ mod tests {
 
     #[test]
     fn settles_below_a_slow_link() {
-        for megabits in [3, 8, 15] {
+        for (megabits, fps) in [3, 8, 15].into_iter().flat_map(|m| [(m, 60), (m, 120)]) {
             let speed: fn(f64) -> u64 = match megabits {
                 3 => |_| 3_000_000,
                 8 => |_| 8_000_000,
@@ -406,15 +410,16 @@ mod tests {
                 Link {
                     speed,
                     round_trip: 10 * MS,
+                    fps,
                     ..Link::default()
                 },
                 20,
             );
             for (target, delay) in &seconds[6..] {
-                assert!(*target > megabits * 600_000, "wastes the {megabits} Mbps link: {seconds:?}");
+                assert!(*target > megabits * 600_000, "wastes the {megabits} Mbps link at {fps} fps: {seconds:?}");
                 assert!(
                     *target < megabits * 1_050_000 && *delay < 100,
-                    "overfills the {megabits} Mbps link: {seconds:?}"
+                    "overfills the {megabits} Mbps link at {fps} fps: {seconds:?}"
                 );
             }
         }
@@ -437,8 +442,10 @@ mod tests {
 
     #[test]
     fn uses_a_fast_link_fully() {
-        let seconds = play(Link { ..Link::default() }, 10);
-        assert_eq!(seconds[9].0, MAX, "{seconds:?}");
+        for fps in [60, 120] {
+            let seconds = play(Link { fps, ..Link::default() }, 10);
+            assert_eq!(seconds[9].0, MAX, "{fps} fps: {seconds:?}");
+        }
     }
 
     #[test]

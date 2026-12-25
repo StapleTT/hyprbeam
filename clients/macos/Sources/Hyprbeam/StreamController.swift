@@ -56,7 +56,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     title = host.name
     request = StreamRequest(
       points: settings.fullscreen ? Self.fullscreenSize(of: screen) : Self.windowSize(on: screen), backingScale: screen.backingScaleFactor,
-      scale: Self.scale(settings), limitMbps: host.limitMbps ?? settings.limitMbps)
+      scale: Self.scale(settings), hertz: Self.hertz(of: screen), limitMbps: host.limitMbps ?? settings.limitMbps)
     connection = StreamConnection(address: host.address, fingerprint: fingerprint, secret: secret, request: request)
     clipboard = ClipboardSync(pasteboard: Self.pasteboard) { [connection] in connection.sendClipboard($0) }
     self.onEnded = onEnded
@@ -65,8 +65,8 @@ final class StreamController: NSObject, NSWindowDelegate {
     connection.onStarted = { [weak self] in
       DispatchQueue.main.async {
         guard let self, !self.finished else { return }
-        onStarted()
         if self.opened { self.resume() } else { self.show() }
+        onStarted()
       }
     }
     connection.onDropped = { [weak self] in DispatchQueue.main.async { self?.pause() } }
@@ -93,6 +93,12 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   /// Scaling the user chose for a virtual screen, or nil for that of this Mac.
   private static func scale(_ settings: StreamSettings) -> Double? { settings.scale == 0 ? nil : Double(settings.scale) / 100 }
+
+  /// Pictures per second that a screen can show.
+  private static func hertz(of screen: NSScreen?) -> Int {
+    guard let hertz = screen?.maximumFramesPerSecond, hertz > 0 else { return 60 }
+    return hertz
+  }
 
   /// Disconnect and close the window.
   func close(done: @escaping () -> Void = {}) { finish(nil, done: done) }
@@ -192,7 +198,9 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   func windowDidChangeBackingProperties(_: Notification) { resized() }
 
-  /// Tell the host once the window keeps its size, as each change takes the host a moment.
+  func windowDidChangeScreen(_: Notification) { resized() }  // which may refresh at another rate
+
+  /// Tell the host once the window keeps its size and screen, as each change takes the host a moment.
   private func resized() {
     guard opened else { return }
     settled?.invalidate()
@@ -200,7 +208,7 @@ final class StreamController: NSObject, NSWindowDelegate {
       guard let self, let window = self.window, let view = self.view, !window.isMiniaturized else { return }
       self.request = StreamRequest(
         visit: self.request.visit, points: view.bounds.size, backingScale: window.backingScaleFactor, scale: Self.scale(self.settings),
-        limitMbps: self.request.limitMbps)
+        hertz: Self.hertz(of: window.screen), limitMbps: self.request.limitMbps)
       self.connection.resize(self.request)
     }
   }
@@ -314,7 +322,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     let times = ([lastShown] + last.shownAt.sorted()).filter { $0 > 0 }
     lastShown = times.last ?? 0
     let steps = zip(times.dropFirst(), times).map { $0 - $1 }
-    let hitches = steps.filter { $0 > 0.025 }.count
+    let hitches = steps.filter { $0 > 1.5 / Double(request.hertz) }.count
     let line = "\(last.shownAt.count) fps, \(megabits) of \(limit / 1000) Mbps, decode \(ms(last.decode, 0.5)) ms, latency \(ms(last.latency, 0.5)) ms (p95 \(ms(last.latency, 0.95)))"
     let arrival = ms(last.arrival, 0.5)
     let display = ms(last.display, 0.5)

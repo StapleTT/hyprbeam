@@ -44,9 +44,10 @@ The stream window sends the keyboard and mouse to the host while it is in front.
 - Control-Option-Shift-R gives the keyboard back to the Mac, or takes it again. Clicking the picture also takes it.
 - Control-Option-Shift-F enters or leaves fullscreen, which has the least delay.
 - Control-Option-Shift-S shows or hides the statistics.
-- Control-Option-Shift-Q disconnects and returns to the home page, where Command-Q quits.
+- Control-Option-Shift-Q disconnects and returns to the home page, which is hidden during a stream.
 
-A virtual screen on the host follows the size of the window. When the connection drops, the last picture stays up while
+A virtual screen on the host follows the size of the window. The stream has as many pictures per second as the Mac's screen
+can show, up to 120. When the connection drops, the last picture stays up while
 the app tries to reconnect for two minutes. Time asleep does not count, so the stream also comes back after the lid was
 closed. The app does not take the stream back from another device.
 

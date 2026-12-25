@@ -5,15 +5,15 @@ use crate::gpu::Gpu;
 use crate::rate;
 use anyhow::{Context, Result, ensure};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
-const FPS: u32 = 60;
-const PERIOD: u64 = 1_000_000_000 / FPS as u64;
-/// A still picture is sent again this many times, because each repeat sharpens what constant bitrate left blurry.
-const REPEATS: u32 = 8;
+/// Pictures per second for viewers that do not say how many their screen shows.
+pub const FPS: u32 = 60;
+/// A still picture is sent again for this part of a second, because each repeat sharpens what constant bitrate left blurry.
+const REPEATS: f64 = 8.0 / 60.0;
 /// Pause in the picture before those repeats, so they rarely delay a real frame.
 const STILL: u64 = 50_000_000;
 /// How often to look for commands while the picture does not change.
@@ -42,6 +42,8 @@ pub struct Viewer {
 pub struct Limits {
     /// Bitrate to encode at.
     pub bitrate: AtomicU64,
+    /// Pictures per second.
+    pub fps: AtomicU32,
     /// Until then the viewer has enough to decode, and pictures sent would only wait there. Usually this ends early.
     pub busy_until: AtomicU64,
 }
@@ -84,18 +86,18 @@ pub fn run(output: &str, commands: Receiver<Command>) {
 /// Find out early whether capturing and encoding work.
 pub fn check(output: &str) -> Result<()> {
     let gpu = Gpu::new()?;
-    let (capture, _) = open(&gpu, output, rate::START)?;
+    let (capture, _) = open(&gpu, output, rate::START, FPS)?;
     let (width, height) = capture.size;
     eprintln!("{output}: {width}x{height}");
     Ok(())
 }
 
-fn open(gpu: &Gpu, output: &str, bitrate: u64) -> Result<(Capture, Encoder)> {
+fn open(gpu: &Gpu, output: &str, bitrate: u64, fps: u32) -> Result<(Capture, Encoder)> {
     let capture = Capture::new(gpu, output)?;
     let settings = Settings {
         format: capture.format,
         size: capture.size,
-        fps: FPS,
+        fps,
         bitrate,
         quality: 0,
     };
@@ -103,11 +105,14 @@ fn open(gpu: &Gpu, output: &str, bitrate: u64) -> Result<(Capture, Encoder)> {
     Ok((capture, encoder))
 }
 
-/// Returns when the viewer has left. `worked` is when the last picture was captured.
+/// Returns when the viewer has left or wants another frame rate. `worked` is when the last picture was captured.
 fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer>, worked: &mut u64) -> Result<()> {
     let mut bitrate = viewer.as_ref().map_or(rate::START, |v| v.limits.bitrate.load(Ordering::Relaxed));
+    let fps = viewer.as_ref().map_or(FPS, |v| v.limits.fps.load(Ordering::Relaxed));
+    let period = 1_000_000_000 / fps as u64;
+    let most_repeats = (REPEATS * fps as f64).round() as u32;
     let gpu = Gpu::new()?;
-    let (mut capture, mut encoder) = open(&gpu, output, bitrate)?;
+    let (mut capture, mut encoder) = open(&gpu, output, bitrate, fps)?;
     let mut key = true;
     let mut paid = 0u64; // time up to which the frame rate is used up
     let mut fresh = false; // whether `last` is still to be sent
@@ -125,13 +130,16 @@ fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer
             }
             key = true;
         }
-        if viewer.as_ref().is_none_or(|v| v.frames.is_closed()) {
+        if viewer
+            .as_ref()
+            .is_none_or(|v| v.frames.is_closed() || v.limits.fps.load(Ordering::Relaxed) != fps)
+        {
             return Ok(());
         }
 
         // Pictures may come faster than the stream's rate. Take them all, and send the newest once the rate allows.
         // One frame may come early, so that a source at the stream's own rate never waits.
-        let allowed = paid.saturating_sub(PERIOD);
+        let allowed = paid.saturating_sub(period);
         let busy = viewer.as_ref().is_some_and(|v| now() < v.limits.busy_until.load(Ordering::Relaxed));
         let deadline = match (fresh, busy) {
             (true, true) => now() + BUSY_POLL,
@@ -156,7 +164,7 @@ fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer
             repeats = 0;
             sent = time;
         } else if !key {
-            if time < sent + STILL || repeats == REPEATS {
+            if time < sent + STILL || repeats == most_repeats {
                 continue;
             }
             repeats += 1;
@@ -175,7 +183,7 @@ fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer
         // same few milliseconds on every frame from then on. A frame far over its share of the bitrate takes longer:
         // a busy picture has a least size, and below that only fewer frames help.
         let share = data.len() as u64 * 8 * 1_000_000_000 / (bitrate * 11 / 10);
-        paid = paid.max(time) + share.clamp(PERIOD * 15 / 16, 1_000_000_000);
+        paid = paid.max(time) + share.clamp(period * 15 / 16, 1_000_000_000);
         let frame = Frame {
             key,
             repeat,

@@ -104,6 +104,7 @@ final class StreamView: NSView {
     super.viewDidMoveToWindow()
     refreshes?.invalidate()  // it keeps the view alive
     refreshes = window == nil ? nil : displayLink(target: self, selector: #selector(refreshed))
+    refreshes?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)  // as far as the screen can
     refreshes?.add(to: .main, forMode: .common)
   }
 

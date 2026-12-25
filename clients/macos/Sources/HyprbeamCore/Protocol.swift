@@ -9,6 +9,8 @@ public struct StreamRequest: Equatable {
   public var height: Int
   /// Scaling of windows on it, 1 for 100 %.
   public var scale: Double
+  /// Pictures per second that this screen can show.
+  public var hertz: Int
   /// Highest video bitrate.
   public var limitMbps: Int
 
@@ -16,16 +18,18 @@ public struct StreamRequest: Equatable {
   ///   - points: Size of the window's inside in points.
   ///   - backingScale: Pixels per point.
   ///   - scale: Scaling of windows, or nil for that of this Mac.
-  public init(visit: String = UUID().uuidString, points: CGSize, backingScale: Double, scale: Double? = nil, limitMbps: Int) {
+  ///   - hertz: Pictures per second that this screen can show.
+  public init(visit: String = UUID().uuidString, points: CGSize, backingScale: Double, scale: Double? = nil, hertz: Int, limitMbps: Int) {
     self.visit = visit
     width = Int(points.width * backingScale)
     height = Int(points.height * backingScale)
     self.scale = scale ?? backingScale
+    self.hertz = hertz
     self.limitMbps = limitMbps
   }
 
-  /// The line about the window.
-  public var screen: String { "screen \(width) \(height) \(scale)" }
+  /// The line about the window and its screen.
+  public var screen: String { "screen \(width) \(height) \(scale) \(hertz)" }
 
   /// The first lines of a connection, as src/server.rs describes them.
   public func hello(secret: String, again: Bool) -> String { "\(secret)\n\(again ? "return" : "open") \(visit)\nlimit \(limitMbps)\n\(screen)\n" }

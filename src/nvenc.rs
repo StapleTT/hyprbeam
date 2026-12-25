@@ -22,6 +22,10 @@ unsafe extern "C" {
     fn beam_nvenc_close(encoder: *mut c_void);
 }
 
+/// NVENC is never told of more pictures per second than this, but gets the bitrate for that many. Each picture comes out the
+/// same, while 120 large ones per second would make it announce H.264 level 6.0, which not every decoder takes.
+const MOST_FPS: u32 = 60;
+
 pub struct Nvenc {
     converter: Converter,
     buffer: vk::Buffer,
@@ -29,6 +33,12 @@ pub struct Nvenc {
     size: (u32, u32),
     pitch: u32,
     frame: u64,
+    fps: u32,
+}
+
+/// Bitrate that gives a picture the same size at the frame rate that NVENC is told.
+fn told(bitrate: u64, fps: u32) -> u32 {
+    (bitrate * fps.min(MOST_FPS) as u64 / fps as u64) as u32
 }
 
 impl Nvenc {
@@ -68,8 +78,8 @@ impl Nvenc {
                 size.0,
                 size.1,
                 pitch,
-                fps,
-                bitrate as u32,
+                fps.min(MOST_FPS),
+                told(bitrate, fps),
                 quality as c_int,
             ));
             if session.0.is_null() {
@@ -82,13 +92,14 @@ impl Nvenc {
                 size,
                 pitch,
                 frame: 0,
+                fps,
             })
         }
     }
 
     pub fn set_bitrate(&mut self, bitrate: u64) -> Result<()> {
         ensure!(
-            unsafe { beam_nvenc_set_bitrate(self.session.0, bitrate as u32) } == 0,
+            unsafe { beam_nvenc_set_bitrate(self.session.0, told(bitrate, self.fps)) } == 0,
             "NVENC refused {bitrate} bits per second"
         );
         Ok(())
@@ -136,5 +147,15 @@ struct Session(*mut c_void);
 impl Drop for Session {
     fn drop(&mut self) {
         unsafe { beam_nvenc_close(self.0) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn pictures_keep_their_size() {
+        assert_eq!(super::told(50_000_000, 60), 50_000_000);
+        assert_eq!(super::told(50_000_000, 120), 25_000_000);
+        assert_eq!(super::told(50_000_000, 30), 50_000_000);
     }
 }

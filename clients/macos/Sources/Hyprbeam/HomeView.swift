@@ -35,6 +35,7 @@ struct HomeView: View {
     .overlay { if store.hosts.isEmpty && store.found.isEmpty { empty } }
     .frame(minWidth: 520, minHeight: 360)
     .containerBackground(for: .window) { Sky() }
+    .background(HomeWindow.Finder())
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     .toolbar {
       Button("Add Host", systemImage: "plus") { adding = true }
@@ -120,9 +121,15 @@ struct HomeView: View {
     guard let fingerprint = host.fingerprint, let secret = Keychain.secret(for: host.id) else { return pairing = host }
     connecting = host.id
     let settings = StreamSettings(HostStore.defaults)
-    stream = StreamController(host: host, fingerprint: fingerprint, secret: secret, settings: settings, onStarted: { connecting = nil }) { failure in
+    stream = StreamController(host: host, fingerprint: fingerprint, secret: secret, settings: settings,
+      onStarted: {
+        connecting = nil
+        HomeWindow.hide()
+      }
+    ) { failure in
       stream = nil
       connecting = nil
+      HomeWindow.show()
       problem =
         switch failure {
         case nil: nil

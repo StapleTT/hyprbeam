@@ -3,6 +3,7 @@
 // With the test picture ("hyprbeam source") on the host, also check the number in every decoded frame.
 // COMMITS names the output of "hyprbeam source", to measure from the moment the app drew.
 // CHECK=0 leaves out reading the numbers, which costs a slow browser time.
+// HERTZ=120 asks for that many pictures per second, as the apps do on such a screen.
 // usage: browser.mjs LINK [SECONDS] [SCREENSHOT.png]
 import { readFileSync, writeFileSync } from "node:fs";
 import { startBrowser, wait } from "./drive.mjs";
@@ -13,6 +14,10 @@ const { open, before, evaluate, close, screenshot: capture } = await startBrowse
 const hold = Number(process.env.HOLD ?? 0);
 if (hold) await before(`globalThis.VideoDecoder = class extends VideoDecoder {
   constructor({ output, error }) { const kept = []; super({ output: (p) => { kept.push(p); if (kept.length > ${hold}) output(kept.shift()); }, error }); }
+}`);
+if (process.env.HERTZ) await before(`{
+  const { encode } = TextEncoder.prototype;
+  TextEncoder.prototype.encode = function (text) { return encode.call(this, text?.replace(/^screen .*/m, "$& ${Number(process.env.HERTZ)}")); };
 }`);
 try {
   await open(link);
@@ -46,7 +51,7 @@ try {
   console.log("page:", text);
   if (screenshot) writeFileSync(screenshot, Buffer.from(await capture(), "base64"));
   if (samples.length) {
-    console.log(`${samples.length} new frames in ${seconds} s, ${(samples.reduce((s, f) => s + f.bytes, 0) * 8 / seconds / 1e6).toFixed(1)} Mbps, ${lost} lost`);
+    console.log(`${samples.length} new frames in ${seconds} s, ${(samples.reduce((s, f) => s + f.bytes, 0) * 8 / seconds / 1e6).toFixed(1)} Mbps, ${lost} lost, ${((samples.at(-1).sequence - samples[0].sequence) / (samples.at(-1).presented - samples[0].presented) * 1e6).toFixed(0)} per second sent`);
     if (process.env.TIMELINE) {
       const seconds = Map.groupBy(samples, (s) => Math.floor((s.presented - samples[0].presented) / 1e6));
       for (const [second, all] of seconds) {

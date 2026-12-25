@@ -3,9 +3,9 @@
 //! The apps in `clients` do the same as the browser here. It opens one bidirectional stream for text lines. It first sends the secret it got when it was
 //! paired, see `devices`. Then comes `open ID`, with a random
 //! name that it makes up, or `return ID` when it connects again by itself. The host only lets it return if nobody else has
-//! opened the stream or used the computer since. `limit MBPS` is the most that the picture may take. The fourth line is `screen WIDTH HEIGHT SCALE`,
-//! the size of its window in real pixels and how many of them a CSS pixel has on each side. It says the latter again after
-//! every change, and a virtual screen follows it. After that the browser may send `ping X`, answered with `pong X MICROSECONDS`, `key` to ask for a
+//! opened the stream or used the computer since. `limit MBPS` is the most that the picture may take. The fourth line is `screen WIDTH HEIGHT SCALE [HERTZ]`,
+//! the size of its window in real pixels, how many of them a CSS pixel has on each side, and how many pictures per second its
+//! screen shows, which is 60 without a word about it. It says all that again after every change, and a virtual screen follows it. After that the browser may send `ping X`, answered with `pong X MICROSECONDS`, `key` to ask for a
 //! key frame after its decoder failed, `decoded SEQUENCE` for every frame it has decoded, so that the host sends no more than it can take, and
 //! `stats TEXT` with measurements for the host to print. Mouse and keyboard are `move X Y` from 0 to 65535 across the
 //! screen, `button CODE 1|0`, `scroll RIGHT DOWN` in notches of a wheel, `press CODE 1|0` for keys, all with the codes of
@@ -318,7 +318,7 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
         anyhow::bail!("is not paired");
     };
     let limit: u32 = limit.strip_prefix("limit ").context("did not tell its limit")?.parse()?;
-    let window = window_size(window.strip_prefix("screen ").context("did not tell its size")?)?;
+    let (window, fps) = window_size(window.strip_prefix("screen ").context("did not tell its size")?)?;
     if let Err(error) = host.admit(&visit).await {
         say_goodbye(&connection, &mut reply, &format!("{error:#}")).await;
         return Err(error.context("was not let in"));
@@ -344,6 +344,7 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
     let rate = Rate::new(limit as u64 * 1_000_000);
     let limits = Arc::new(Limits {
         bitrate: AtomicU64::new(rate.target()),
+        fps: AtomicU32::new(fps),
         busy_until: AtomicU64::new(0),
     });
     let network = Arc::new(Network {
@@ -466,7 +467,9 @@ async fn answer(
                 pasted = Some(text); // it comes back as something copied here
             }
             Some(("screen", size)) => {
-                let (host, size) = (host.clone(), window_size(size)?);
+                let (size, fps) = window_size(size)?;
+                network.limits.fps.store(fps, Ordering::Relaxed);
+                let host = host.clone();
                 tokio::spawn(async move {
                     if let Err(error) = host.fit(size).await {
                         eprintln!("cannot change the size: {error:#}");
@@ -635,11 +638,19 @@ async fn send_frames(
     Ok(Ended::TakenOver)
 }
 
-/// Width, height and scale.
-fn window_size(text: &str) -> Result<Mode> {
-    let (width, rest) = text.split_once(' ').context("sent no window size")?;
-    let (height, scale) = pair(rest)?;
-    Mode::fitting(width.parse()?, height, scale)
+/// Width, height, scale and maybe the refresh rate. Returns what a virtual screen makes of it, and the pictures per second.
+fn window_size(text: &str) -> Result<(Mode, u32)> {
+    let numbers: Vec<f64> = text.split(' ').map(str::parse).collect::<Result<_, _>>().context("sent no window size")?;
+    let (width, height, scale, hertz) = match numbers[..] {
+        [width, height, scale] => (width, height, scale, pipeline::FPS as f64),
+        [width, height, scale, hertz] => (width, height, scale, hertz),
+        _ => anyhow::bail!("sent no window size"),
+    };
+    ensure!(hertz > 0.0, "sent an impossible refresh rate");
+    Ok((
+        Mode::fitting(width, height, scale)?,
+        hertz.round().clamp(24.0, display::REFRESH as f64) as u32,
+    ))
 }
 
 /// Two numbers with a space between them.
@@ -761,6 +772,18 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(5), both)
             .await
             .expect("the host never looked at the later stream");
+    }
+
+    #[test]
+    fn follows_the_refresh_rate() {
+        let fps = |text: &str| super::window_size(text).map(|(_, fps)| fps).ok();
+        assert_eq!(fps("3024 1898 2"), Some(60));
+        for (hertz, expected) in [("120", 120), ("59.94", 60), ("240", 120), ("1", 24)] {
+            assert_eq!(fps(&format!("3024 1898 2.0 {hertz}")), Some(expected), "{hertz}");
+        }
+        for wrong in ["", "3024 1898", "3024 1898 2 0", "3024 1898 2 NaN", "3024 1898 2 60 1", "3024 1898 2 x"] {
+            assert_eq!(fps(wrong), None, "{wrong}");
+        }
     }
 
     #[test]
