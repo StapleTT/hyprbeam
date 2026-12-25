@@ -26,6 +26,9 @@ const EXTENT = 65535;
 const hasSystemKeys = () => document.fullscreenElement && navigator.keyboard?.lock;
 const nameOf = (event) => (event.code === "AltRight" && event.key === "Alt" && !hasSystemKeys() ? "MetaLeft" : event.code);
 
+// These keys stay here, as in the apps.
+export const isShortcut = ({ ctrlKey, altKey, shiftKey, code }) => ctrlKey && altKey && shiftKey && ["KeyQ", "KeyF", "KeyS", "KeyR"].includes(code);
+
 // `stage` gets the events, and `picture` returns the element in it that shows the host's screen.
 // `clipboard` is told about pasted text. Returns what ends it.
 export function sendInput(stage, picture, say, clipboard) {
@@ -69,13 +72,7 @@ export function sendInput(stage, picture, say, clipboard) {
 
   const type = (event, down) => {
     finishPaste();
-    // The way out, for a page that otherwise takes every key.
-    if (down && event.ctrlKey && event.altKey && event.shiftKey && (event.code === "KeyF" || event.code === "KeyQ")) {
-      event.preventDefault();
-      release();
-      event.code === "KeyF" ? toggleFullscreen() : stage.blur();
-      return;
-    }
+    if (down && isShortcut(event)) return release(); // dashboard.js does the rest
     const key = keys.get(event.code) ?? KEYS[nameOf(event)];
     if (key === undefined) return;
     const paste = down && pastes(event);

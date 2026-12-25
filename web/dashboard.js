@@ -1,5 +1,5 @@
 // Pairs this device, starts the stream, lists the paired devices and shows the settings. The requests are described in src/dashboard.rs.
-import { toggleFullscreen } from "./input.js";
+import { isShortcut, toggleFullscreen } from "./input.js";
 import { set, settings } from "./settings.js";
 import { leave, stream } from "./stream.js";
 
@@ -391,6 +391,39 @@ get("cancel").onclick = stop;
 get("stop").onclick = stop;
 get("back").onclick = stop;
 get("retry").onclick = watch;
+get("fullscreen").onclick = async () => {
+  await toggleFullscreen();
+  get("stage").focus();
+};
+
+// The shortcuts of the apps, which also work while keys do not go to the host.
+const isTyping = () => document.activeElement === get("stage");
+const SHORTCUTS = {
+  KeyQ: stop,
+  KeyF: () => toggleFullscreen().catch(() => {}),
+  KeyS: () => (get("stats").hidden = !get("stats").hidden),
+  KeyR: () => (isTyping() ? get("stage").blur() : get("stage").focus()),
+};
+addEventListener("keydown", (event) => {
+  if (!isShortcut(event) || !(phase === "shown" || (phase === "ended" && event.code === "KeyQ"))) return;
+  event.preventDefault();
+  if (!event.repeat) SHORTCUTS[event.code]();
+});
+
+// They are shown for a moment, and for as long as keys do not go to the host.
+let hiding;
+function showKeys() {
+  clearTimeout(hiding);
+  get("keyboard").textContent = isTyping() ? "release keyboard" : "use keyboard";
+  get("keys").classList.add("shown");
+  if (isTyping()) hiding = setTimeout(hideKeys, 5000);
+}
+const hideKeys = () => get("keys").classList.remove("shown");
+if (navigator.platform.startsWith("Mac")) get("modifiers").textContent = "⌃⌥⇧";
+for (const type of ["focus", "blur"]) get("stage").addEventListener(type, showKeys);
+addEventListener("focus", showKeys);
+addEventListener("blur", hideKeys); // comes after that of the stage
+
 addEventListener("popstate", () => {
   if (location.hash === WATCHING) watch();
   else if (phase) stop();

@@ -133,10 +133,12 @@ says why and waits for a click, when
 
 They go to the host while the page has the focus; a thin border around the picture means it has not. Keys are physical keys, and the host's keymap gives them their meaning.
 
-- Browsers keep some keys to themselves, such as the Windows key and Ctrl+W, T and N. Chrome and Edge give them up after
-  the page's own "Full screen" button; Firefox never does.
+- Browsers keep some keys to themselves, such as the Windows key and Ctrl+W, T and N. Chrome and Edge give them up in
+  full screen, unless it was started with F11; Firefox never does.
 - Otherwise **right Alt is the Super key**, unless the viewer's layout uses it to type.
-- Ctrl+Alt+Shift+F toggles full screen, and Ctrl+Alt+Shift+Q stops sending keys until the next click.
+- The shortcuts are those of the apps: Ctrl+Alt+Shift (on a Mac Control-Option-Shift) with Q disconnects, F toggles full screen, S
+  shows or hides the statistics, and R stops sending keys or starts it again, as a click on the picture does. The page shows them for
+  5 seconds at the start, and while keys do not go to the host. Phones and tablets have buttons for the first two instead.
 - Everything held is released when the page loses the focus, or the host hears nothing from it for a second.
 - If the host has no keyboard, `xkbcli` (libxkbcommon) makes the keymap from Hyprland's settings.
 

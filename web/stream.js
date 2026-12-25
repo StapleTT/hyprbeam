@@ -1,5 +1,5 @@
 // Plays the host's screen. The messages are described in src/server.rs.
-import { sendInput, toggleFullscreen } from "./input.js";
+import { sendInput } from "./input.js";
 import { Clipboard } from "./clipboard.js";
 import { Sound } from "./sound.js";
 import { settings } from "./settings.js";
@@ -408,7 +408,6 @@ async function watch(transport, hello, accepted) {
   if (settings.sound) sound ??= hooks.sound = new Sound(document.getElementById("sound"));
   else document.getElementById("sound").hidden = true;
   sound?.restart(clock);
-  statsBox.hidden = !settings.stats;
 
   let end;
   const ended = new Promise((resolve) => (end = resolve));
@@ -429,10 +428,6 @@ async function watch(transport, hello, accepted) {
 
   const clipboard = (hooks.clipboard = new Clipboard(say, settings.clipboard));
   const stopInput = sendInput(stage, () => screen, say, clipboard);
-  document.getElementById("fullscreen").onclick = async () => {
-    await toggleFullscreen();
-    stage.focus();
-  };
 
   let reason = "";
   const listen = async () => {
@@ -504,6 +499,7 @@ export async function stream(secret, isForFullScreen) {
   willFill = isForFullScreen;
   leaving = new AbortController();
   message.textContent = "Connecting…";
+  statsBox.hidden = !settings.stats;
   let wasIn = false;
   for (;;) {
     let isIn = false;

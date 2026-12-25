@@ -254,6 +254,35 @@ try {
   for (const pid of execFileSync("pgrep", ["-f", join(profile, "viewer")]).toString().split("\n").filter(Boolean)) try { process.kill(Number(pid), "SIGCONT"); } catch {}
   }
   await wait(500); await key("keyUp", "KeyK", "k"); await key("keyUp", "ControlLeft", "Control"); await take();
+
+  const held = [["ControlLeft", "Control"], ["AltLeft", "Alt"], ["ShiftLeft", "Shift"]];
+  const shortcut = async (code) => {
+    for (const [code, k] of held) await key("rawKeyDown", code, k);
+    for (const type of ["rawKeyDown", "keyUp"]) await key(type, code, code.at(-1), { modifiers: 11 }); // for Chrome: alt, control and shift
+    for (const [code, k] of held) await key("keyUp", code, k);
+    return (await take()).filter((l) => !held.some(([code]) => l[1] === code));
+  };
+  const hint = () => viewer.evaluate(`[document.activeElement.id, document.getElementById("keys").classList.contains("shown"), document.getElementById("keyboard").textContent]`);
+  check("the hint about shortcuts has gone", await hint(), ["stage", false, "release keyboard"]);
+  const stats = () => viewer.evaluate(`document.getElementById("stats").hidden`);
+  const before = await stats();
+  check("one toggles the statistics, and does not reach the host", [await shortcut("KeyS"), (await stats()) !== before], [[], true]);
+  check("and back", [await shortcut("KeyS"), await stats()], [[], before]);
+  check("one releases the keyboard", [await shortcut("KeyR"), await hint()], [[], ["", true, "use keyboard"]]);
+  await tap("KeyN", "n");
+  check("so that keys stay here", await take(), []);
+  check("and takes it again", [await shortcut("KeyR"), await hint()], [[], ["stage", true, "release keyboard"]]);
+  await tap("KeyN", "n");
+  check("so that they arrive", (await take()).map((l) => l[1]), ["KeyN", "KeyN"]);
+  if (viewer.browser) { // Firefox does not allow it without a window
+    const isFull = () => viewer.evaluate("!!document.fullscreenElement");
+    const wasFull = await isFull(); // since the first click
+    check("one toggles full screen", [await shortcut("KeyF"), await isFull()], [[], !wasFull]);
+    check("and back", [await shortcut("KeyF"), await isFull()], [[], wasFull]);
+  }
+  check("one disconnects", [await shortcut("KeyQ"), /: disconnected/.test(said), await viewer.evaluate(`document.getElementById("player").inert`)], [[], true, true]);
+  await viewer.evaluate(`void document.getElementById("start").click()`); await wait(2500);
+
   await key("rawKeyDown", "KeyL", "l"); await take();
   await viewer.call("Page.navigate", { url: "about:blank" });
   check("released when the page is closed", (await take()).map((l) => l[0] + l[1]), ["keyupKeyL"]);

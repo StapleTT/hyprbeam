@@ -9,16 +9,16 @@ export class Sound {
   next = null; // sequence of the packet to decode next
   report = null; // what speaker.js said last
 
-  constructor(button) {
-    this.button = button;
+  // `hint` says how to turn on the sound, for as long as the browser keeps it off.
+  constructor(hint) {
+    this.hint = hint;
     if (!globalThis.AudioDecoder || !globalThis.AudioWorkletNode) return;
     this.context = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
     this.start().catch((error) => console.warn("sound:", error.message));
     // Browsers play nothing before the first click or key press on a page.
     const resume = () => this.context.state === "suspended" && this.context.resume();
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, resume, true);
-    button.onclick = () => document.getElementById("stage").focus(); // or keys would go to the button
-    this.context.onstatechange = () => (button.hidden = this.context.state !== "suspended");
+    this.context.onstatechange = () => (hint.hidden = this.context.state !== "suspended");
   }
 
   // For a new connection, whose packets are counted from the start again.
@@ -46,7 +46,7 @@ export class Sound {
   addPacket(packet) {
     if (!this.speaker) return;
     if (this.context.state !== "running") {
-      this.button.hidden = false;
+      this.hint.hidden = false;
       this.next = null;
       return;
     }

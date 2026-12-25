@@ -175,6 +175,17 @@
   #panel button { padding: 5px 15px; background: oklch(0.2 0.016 320 / 0.88); font-size: 0.875rem; pointer-events: auto; }
   #panel button:hover { background: var(--higher); }
   :fullscreen #fullscreen { display: none; }
+  /* At the bottom, as browsers put their own message about full screen at the top. */
+  #hints { position: fixed; inset: auto 12px 20px; display: grid; gap: 8px; justify-items: center; pointer-events: none; }
+  #hints p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.1rem; padding: 0.6rem 1.25rem; border-radius: 1.5rem; background: oklch(0.2 0.016 320 / 0.92); }
+  #keys { opacity: 0; transition: opacity 0.3s; }
+  #keys.shown, #notice:not(:has(#message:empty)) ~ #hints #keys { opacity: 1; }
+  #notice:has(#ended:not([hidden])) ~ #hints { display: none; }
+  #modifiers { color: var(--quiet); }
+  kbd { margin-right: 0.2rem; color: var(--pink); font: inherit; font-weight: 600; }
+  /* Shortcuts need a keyboard, so phones and tablets have buttons instead. */
+  @media (pointer: coarse) { #keys { display: none !important; } }
+  @media not all and (pointer: coarse) { #panel button { display: none; } }
   #stats { margin: 0; padding: 8px 14px; background: #000b; border-radius: 14px; font: 12px ui-monospace, monospace; white-space: pre; }
   #stats:empty { display: none; }
 
@@ -285,7 +296,7 @@
 </main>
 
 <div id="player" hidden inert>
-  <div id="stage" tabindex="0" role="application" aria-label="Host screen. Control Alt Shift Q stops sending keys to it.">
+  <div id="stage" tabindex="0" role="application" aria-label="Host screen. Control Alt Shift Q disconnects, F toggles full screen, S shows statistics, and R stops sending keys to it.">
     <canvas id="screen"></canvas>
   </div>
   <div id="notice">
@@ -297,9 +308,12 @@
   </div>
   <div id="panel">
     <button id="stop">Stop</button>
-    <button id="fullscreen" title="Ctrl+Alt+Shift+F">Full screen</button>
-    <button id="sound" hidden>Turn on sound</button>
+    <button id="fullscreen">Full screen</button>
     <pre id="stats" aria-hidden="true"></pre>
+  </div>
+  <div id="hints">
+    <p id="sound" role="status" hidden>Click the picture to turn on sound</p>
+    <p id="keys" aria-hidden="true"><span id="modifiers">Ctrl+Alt+Shift+</span> <span><kbd>Q</kbd> disconnect</span> <span><kbd>F</kbd> full screen</span> <span><kbd>S</kbd> statistics</span> <span><kbd>R</kbd> <span id="keyboard">release keyboard</span></span></p>
   </div>
 </div>
 <script type="module" src="/dashboard.js"></script>
