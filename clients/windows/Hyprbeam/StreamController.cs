@@ -39,7 +39,7 @@ internal sealed class StreamController {
     this.settings = settings;
     showStatistics = settings.Statistics;
     var size = StreamWindow.FirstSize(Fullscreen);
-    request = new(Guid.NewGuid().ToString("N"), size.Width, size.Height, Scale(size.Scale), limitMbps);
+    request = new(Guid.NewGuid().ToString("N"), size.Width, size.Height, Scale(size.Scale), limitMbps, settings.Mirror);
     connection = new(address, fingerprint, token, request);
     connection.Started += OnStarted;
     connection.Dropped += () => window?.SetReconnecting(true);

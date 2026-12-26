@@ -3,9 +3,10 @@
 //! The apps in `clients` do the same as the browser here. It opens one bidirectional stream for text lines. It first sends the secret it got when it was
 //! paired, see `devices`. Then comes `open ID`, with a random
 //! name that it makes up, or `return ID` when it connects again by itself. The host only lets it return if nobody else has
-//! opened the stream or used the computer since. `limit MBPS` is the most that the picture may take. The fourth line is `screen WIDTH HEIGHT SCALE [HERTZ]`,
+//! opened the stream or used the computer since. `limit MBPS` is the most that the picture may take, or `limit auto` for as much as is worth its delay, see `rate`. The fourth line is `screen WIDTH HEIGHT SCALE [HERTZ]`,
 //! the size of its window in real pixels, how many of them a CSS pixel has on each side, and how many pictures per second its
-//! screen shows, which is 60 without a word about it. It says all that again after every change, and a virtual screen follows it. After that the browser may send `ping X`, answered with `pong X MICROSECONDS`, `key` to ask for a
+//! screen shows, which is 60 without a word about it. With ` mirror` at its end, the viewer wants to see the computer's own screen instead of a virtual
+//! one, which cannot change later. It says all that again after every change, and a virtual screen follows it. After that the browser may send `ping X`, answered with `pong X MICROSECONDS`, `key` to ask for a
 //! key frame after its decoder failed, `decoded SEQUENCE` for every frame it has decoded, so that the host sends no more than it can take, and
 //! `stats TEXT` with measurements for the host to print. Mouse and keyboard are `move X Y` from 0 to 65535 across the
 //! screen, `button CODE 1|0`, `scroll RIGHT DOWN` in notches of a wheel, `press CODE 1|0` for keys, all with the codes of
@@ -69,6 +70,9 @@ const CURSOR_PAUSE: Duration = Duration::from_millis(30);
 /// Longest line of a browser that has not shown its secret yet.
 const MAX_LINE: u64 = 256;
 
+/// At the end of a window's size, for a viewer that wants to see the computer's own screen.
+const MIRROR: &str = " mirror";
+
 /// What is known about the way to a browser, and what follows from it for the encoder.
 struct Network {
     rate: Mutex<Rate>,
@@ -80,7 +84,7 @@ impl Network {
         let mut rate = self.rate.lock().unwrap();
         let before = rate.target();
         let result = change(&mut rate);
-        if rate.target() < before {
+        if rate.target() < before && rate.queue() > 0 {
             let [before, after] = [before, rate.target()].map(|bits| bits as f64 / 1e6);
             eprintln!(
                 "network too slow: pictures wait {} ms, {before:.1} to {after:.1} Mbps",
@@ -131,7 +135,7 @@ impl Host {
     }
 
     /// Whether to let a browser in that is paired. The error is for its viewer.
-    async fn admit(&self, visit: &str) -> Result<()> {
+    async fn admit(&self, visit: &str, is_mirror: bool) -> Result<()> {
         if let Some(id) = visit.strip_prefix("open ") {
             *self.latest.lock().unwrap() = id.to_owned();
             return Ok(());
@@ -143,18 +147,23 @@ impl Host {
             ensure!(latest.is_empty() || *latest == id, "it was opened on another device");
             *latest = id.to_owned();
         }
-        // Such as a laptop that wakes up later.
-        ensure!(self.screen.is_none() || !display::is_used().await?, "somebody is using the computer now");
+        // Such as a laptop that wakes up later, and would turn their screens off.
+        ensure!(
+            is_mirror || self.screen.is_none() || !display::is_used().await?,
+            "somebody is using the computer now"
+        );
         Ok(())
     }
 
-    /// Fit a virtual screen to the viewer's window.
-    async fn fit(&self, mode: Mode) -> Result<()> {
-        let Some(screen) = &self.screen else { return Ok(()) };
-        self.scale.store(mode.quarters, Ordering::Relaxed);
+    /// Fit a virtual screen to the viewer's window, or have the computer's own ones on without a size. Returns the one to show.
+    async fn prepare(&self, mode: Option<Mode>) -> Result<String> {
+        let Some(screen) = &self.screen else { return Ok(self.output.clone()) };
+        if let Some(mode) = mode {
+            self.scale.store(mode.quarters, Ordering::Relaxed);
+        }
         let (done, result) = oneshot::channel();
         screen.send(Request { mode, done })?;
-        result.await.context("the virtual screen was closed")?
+        result.await.context("the screen was closed")?
     }
 }
 
@@ -199,7 +208,7 @@ pub fn run(output: &str, address: SocketAddr) -> Result<()> {
         devices: Devices::load(&folder)?,
         settings: Store::load(&folder)?,
         fingerprint: Mutex::new(fingerprint(&identity)),
-        output: output.clone(),
+        output,
         commands,
         viewers: watch::Sender::new(0),
         patience: Mutex::default(),
@@ -208,7 +217,7 @@ pub fn run(output: &str, address: SocketAddr) -> Result<()> {
         screen: is_virtual.then_some(screen),
         scale: Arc::new(AtomicU32::new(4)),
     });
-    std::thread::spawn(move || pipeline::run(&output, receiver));
+    std::thread::spawn(move || pipeline::run(receiver));
     tokio::runtime::Runtime::new()?.block_on(async {
         if is_virtual {
             let host = host.clone();
@@ -331,19 +340,25 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
         say_goodbye(&connection, &mut reply, "this device is not paired").await;
         anyhow::bail!("is not paired");
     };
-    let limit: u32 = limit.strip_prefix("limit ").context("did not tell its limit")?.parse()?;
-    let (window, fps) = window_size(window.strip_prefix("screen ").context("did not tell its size")?)?;
-    if let Err(error) = host.admit(&visit).await {
+    let limit = match limit.strip_prefix("limit ").context("did not tell its limit")? {
+        "auto" => None,
+        megabits => Some(megabits.parse::<u32>()? as u64 * 1_000_000),
+    };
+    let window = window.strip_prefix("screen ").context("did not tell its size")?;
+    let is_mirror = window.ends_with(MIRROR);
+    let (window, fps) = window_size(window)?;
+    if let Err(error) = host.admit(&visit, is_mirror).await {
         say_goodbye(&connection, &mut reply, &format!("{error:#}")).await;
         return Err(error.context("was not let in"));
     }
     let _counted = Counted::new(&host, device.id.clone());
     let prepare = async {
-        host.fit(window).await?;
-        Input::new(&host.output)
+        let output = host.prepare((!is_mirror).then_some(window)).await?;
+        let input = Input::new(&output)?;
+        Ok((output, input))
     };
-    let mut input = match prepare.await {
-        Ok(input) => input,
+    let (output, mut input) = match prepare.await {
+        Ok(prepared) => prepared,
         Err(error) => {
             say_goodbye(&connection, &mut reply, &format!("{error:#}")).await;
             return Err(error);
@@ -355,7 +370,7 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
     }
 
     let (sender, frames) = mpsc::unbounded_channel();
-    let rate = Rate::new(limit as u64 * 1_000_000);
+    let rate = Rate::new(limit, fps);
     let limits = Arc::new(Limits {
         bitrate: AtomicU64::new(rate.target()),
         fps: AtomicU32::new(fps),
@@ -365,7 +380,11 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
         rate: Mutex::new(rate),
         limits: limits.clone(),
     });
-    host.commands.send(Command::Watch(Viewer { frames: sender, limits }))?;
+    host.commands.send(Command::Watch(Viewer {
+        output: output.clone(),
+        frames: sender,
+        limits,
+    }))?;
     let (copy, mut copied) = mpsc::unbounded_channel();
     // Whichever ends first ends the other.
     let result = tokio::select! {
@@ -373,7 +392,7 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
         result = send_frames(&host, &connection, frames, &network) => result,
         result = send_sound(&connection) => result,
         never = without("clipboard", clipboard::follow(&copy)) => never,
-        never = without("cursor shapes", send_cursors(&host, &connection)) => never,
+        never = without("cursor shapes", send_cursors(&host, &output, &connection)) => never,
         () = host.devices.removed(&device.id) => Ok(Ended::Removed),
         _ = connection.closed() => Ok(Ended::Left),
     };
@@ -486,11 +505,16 @@ async fn answer(
                 pasted = Some(text); // it comes back as something copied here
             }
             Some(("screen", size)) => {
+                let is_mirror = size.ends_with(MIRROR);
                 let (size, fps) = window_size(size)?;
                 network.limits.fps.store(fps, Ordering::Relaxed);
+                network.rate.lock().unwrap().fps = fps;
+                if is_mirror {
+                    continue;
+                }
                 let host = host.clone();
                 tokio::spawn(async move {
-                    if let Err(error) = host.fit(size).await {
+                    if let Err(error) = host.prepare(Some(size)).await {
                         eprintln!("cannot change the size: {error:#}");
                     }
                 });
@@ -528,9 +552,9 @@ async fn without(what: &str, part: impl Future<Output = Result<()>>) -> Result<E
     std::future::pending().await
 }
 
-async fn send_cursors(host: &Host, connection: &Connection) -> Result<()> {
+async fn send_cursors(host: &Host, output: &str, connection: &Connection) -> Result<()> {
     theme::learn().await;
-    let mut cursors = Cursors::new(&host.output, host.scale.clone())?;
+    let mut cursors = Cursors::new(output, host.scale.clone())?;
     for sequence in 0u32.. {
         let cursor = cursors.next().await?;
         let mut stream = connection.open_uni().await?.await?;
@@ -633,7 +657,12 @@ async fn send_frames(
         header[8..16].copy_from_slice(&(frame.presented / 1000).to_le_bytes());
         header[16..24].copy_from_slice(&(frame.encoded / 1000).to_le_bytes());
         header[24..].copy_from_slice(&((frame.bitrate / 1000) as u32).to_le_bytes());
-        network.update(|rate| rate.sent(now(), sequence, frame.data.len(), connection.rtt().as_nanos() as u64));
+        network.update(|rate| {
+            if frame.key {
+                rate.key_frame();
+            }
+            rate.sent(now(), sequence, frame.data.len(), connection.rtt().as_nanos() as u64)
+        });
 
         let (network, commands, mut abandoned) = (network.clone(), host.commands.clone(), abandon.subscribe());
         tokio::spawn(async move {
@@ -662,6 +691,7 @@ async fn send_frames(
 
 /// Width, height, scale and maybe the refresh rate. Returns what a virtual screen makes of it, and the pictures per second.
 fn window_size(text: &str) -> Result<(Mode, u32)> {
+    let text = text.strip_suffix(MIRROR).unwrap_or(text);
     let numbers: Vec<f64> = text.split(' ').map(str::parse).collect::<Result<_, _>>().context("sent no window size")?;
     let (width, height, scale, hertz) = match numbers[..] {
         [width, height, scale] => (width, height, scale, pipeline::FPS as f64),
@@ -802,6 +832,7 @@ mod tests {
         assert_eq!(fps("3024 1898 2"), Some(60));
         for (hertz, expected) in [("120", 120), ("59.94", 60), ("240", 120), ("1", 24)] {
             assert_eq!(fps(&format!("3024 1898 2.0 {hertz}")), Some(expected), "{hertz}");
+            assert_eq!(fps(&format!("3024 1898 2.0 {hertz} mirror")), Some(expected), "{hertz}");
         }
         for wrong in ["", "3024 1898", "3024 1898 2 0", "3024 1898 2 NaN", "3024 1898 2 60 1", "3024 1898 2 x"] {
             assert_eq!(fps(wrong), None, "{wrong}");

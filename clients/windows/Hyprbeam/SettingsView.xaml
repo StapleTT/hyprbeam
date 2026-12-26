@@ -19,10 +19,13 @@
       <local:SettingRow Glyph="&#xE740;" Title="Auto fullscreen" Detail="Fullscreen has the least delay.">
         <ToggleSwitch x:Name="Fullscreen" Style="{StaticResource Switch}" Toggled="Change" />
       </local:SettingRow>
-      <local:SettingRow Glyph="&#xE8A3;" Title="Window scaling" Detail="For hosts that stream a virtual screen.">
+      <local:SettingRow Glyph="&#xE7F4;" Title="Display" Detail="A virtual display fits this PC and turns the host's monitors off. Mirroring leaves them on, so anyone in the room can watch.">
+        <ComboBox x:Name="Display" MinWidth="176" SelectionChanged="Change" />
+      </local:SettingRow>
+      <local:SettingRow Glyph="&#xE8A3;" Title="Window scaling" Detail="For a virtual display.">
         <ComboBox x:Name="Scaling" MinWidth="176" SelectionChanged="Change" />
       </local:SettingRow>
-      <local:SettingRow Glyph="&#xE9E9;" Title="Data limit" Detail="Lower limits make moving pictures less sharp. The “…” menu of a host can set another one for that host.">
+      <local:SettingRow Glyph="&#xE9E9;" Title="Bitrate" Detail="Auto uses up to 100 Mbps, as long as that adds almost no delay. The others are upper limits. The “…” menu of a host can set another one for that host.">
         <ComboBox x:Name="Limit" MinWidth="176" SelectionChanged="Change" />
       </local:SettingRow>
       <local:SettingRow Glyph="&#xE767;" Title="Sound">

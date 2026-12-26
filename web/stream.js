@@ -123,7 +123,7 @@ function followWindow(say) {
     const { width: across, height: down } = window.screen;
     const shown = !stage.closest("[inert]") ? [stage.clientWidth, stage.clientHeight] : willFill ? [across, down] : [innerWidth, innerHeight];
     const [width, height] = shown.map((size) => Math.round(size * devicePixelRatio));
-    const size = `screen ${width} ${height} ${settings.scale || devicePixelRatio}`;
+    const size = `screen ${width} ${height} ${settings.scale || devicePixelRatio}${settings.mirror ? " mirror" : ""}`;
     if (size === told || !width || !height) return;
     told = size;
     hooks.told.push(size);
@@ -511,7 +511,7 @@ export async function stream(secret, isForFullScreen) {
       const left = new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
       const transport = await Promise.race([connecting, left]);
       message.textContent = "Waiting for the picture…";
-      await watch(transport, [secret, `${wasIn ? "return" : "open"} ${visit}`, `limit ${settings.most}`], () => (wasIn = isIn = true));
+      await watch(transport, [secret, `${wasIn ? "return" : "open"} ${visit}`, `limit ${settings.most || "auto"}`], () => (wasIn = isIn = true));
     } catch (error) {
       if (leaving.signal.aborted) return;
       if (!wasIn || error instanceof Refused) throw error;

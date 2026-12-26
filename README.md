@@ -76,8 +76,8 @@ describes it), so the host does not tell them apart. They find the computer in t
 The "Settings" button on the dashboard has two groups. Every change is saved at once.
 
 **This device** is kept in the browser (`web/settings.js`) and counts from the next stream on: auto fullscreen, sound, shared clipboard,
-window scaling (of the virtual screen), a data limit (2 to 50 Mbps for the picture; sound adds about 0.3), and statistics and info over
-the picture.
+the display (a virtual one, or the computer's own monitor as it is), window scaling (of the virtual one), the bitrate (Auto, or at most
+2 to 50 Mbps for the picture; sound adds about 0.3), and statistics and info over the picture. The apps have the same.
 
 **The computer** is kept in `~/.local/share/hyprbeam/settings.json` (`src/settings.rs`) and counts at once, for every device: lock when the
 stream ends, the lock delay after a lost connection (10 seconds to 10 minutes, during which its screens stay off; it also counts without locking), mute speakers while
@@ -123,6 +123,18 @@ it again. After a lost connection the host waits for the lock delay in the setti
 `src/display.rs` does this. Hyprland draws its cursor into the picture of such a screen, so it gets a theme of invisible
 cursors meanwhile (`hyprbeam-hidden`, in the first folder of `XCURSOR_PATH` or `~/.local/share/icons`). Each has a width of
 its own, which tells the shape. Cursors that apps draw themselves stay in the picture, and then the browser shows none.
+
+## Mirroring
+
+A viewer can choose the computer's own monitor instead ("Mirror monitor" in its settings). Then nothing changes on the computer: its
+monitors stay on, so **anyone in the room sees what the viewer does**. It shows the monitor that has the focus when the viewer
+connects, in its own size, with black bars where the window has another shape.
+
+- The computer is locked afterwards if it was locked before, or a viewer who unlocks it from elsewhere would leave it open.
+  Otherwise it stays as it is.
+- A monitor that is asleep wakes up for the viewer, and goes back to sleep afterwards.
+- A viewer who switches from the virtual screen to this ends the virtual one, which locks the computer as always.
+- The monitor can have at most 4096 pixels in each direction, as H.264 allows no more.
 
 ## Lost connections
 
@@ -223,7 +235,21 @@ app's draw to the first screen refresh after the browser drew it, in ms. Network
 Of that, capture takes 0.7 ms, encoding 3.9 and decoding 3.7. Most of the rest is waiting for the browser's next screen
 refresh. No frame was torn or out of order.
 
-The bitrate follows the network, from 1 to 50 Mbps (`src/rate.rs`). Wireless links pause for a moment now and then: that
+**Auto** weighs quality against delay (`src/rate.rs`). The host measures how long each large frame takes to arrive, and how much longer than
+a small one it takes to decode. It raises the bitrate while that adds less than 6 ms, up to 100 Mbps, and lowers it in small steps above 8 ms,
+but not below 20 Mbps for this reason. Above 100 Mbps hardly any difference can be seen: with NVENC, a noisy scene has an SSIM
+of 0.811 at 20 Mbps, 0.848 at 50, 0.876 at 110 and 0.883 at 150. A picture so busy that its frames cannot get smaller gets what it needs for
+its frame rate, because less would only make it stutter. Measured with such a picture in 2560x1440, decoded in software:
+
+| Link | Bitrate | Frames per second | Network delay |
+|---|---|---|---|
+| 900 Mbps, 1 ms round trip | 57-62 Mbps | 52-54 | 3-5 ms |
+| 300 Mbps, 3 ms | 57 Mbps | 53 | 7-8 ms |
+| 100 Mbps, 10 ms | 55 Mbps | 48-51 | 17-20 ms |
+| 100 Mbps, 10 ms, limit of 50 instead | 50 Mbps | 46-48 | 17-18 ms |
+| 40 Mbps, 20 ms | 27 Mbps | 30 | 34-35 ms |
+
+With each setting the bitrate also follows what the network can carry, down to 1 Mbps. Wireless links pause for a moment now and then: that
 does not lower it, unless nothing gets through for 0.2 s, and then it is back within about a second. The host prints "network too slow"
 whenever it lowers the bitrate. Measured with a picture that takes all it can get
 (`STEP=977 spike/links.sh`), while the simulated links have endless queues:
@@ -264,9 +290,8 @@ Lessons:
 - At this size a very busy picture has at least 170 kB per frame. On a slow link such pictures come at a lower frame rate,
   since the stream does not scale down: about 15 per second at 20 Mbps, 5 at 6 Mbps.
 - Browsers and the Windows app get 60 pictures per second on every screen. The Mac app gets up to 120, which share the same
-  bitrate, so fast movement is less sharp than at 60 when the data limit is reached.
+  bitrate, so fast movement is less sharp than at 60 when the limit is reached.
 - The frame rate limit counts size, so an incompressible picture gets about 45 fps even at the full 50 Mbps.
-- Without a virtual screen, the computer's own screen shows everything to whoever sits in front of it.
 - No fallback for networks that block UDP, or browsers without WebTransport.
 - On a link that is constantly full, sound has short dropouts. Microphones are not passed on.
 - Not tried yet: Safari, a busy picture on real Wi-Fi, and renewing the stream certificate after 6 days.
@@ -285,6 +310,7 @@ Lessons:
     spike/hidden.sh spike/screen.mjs restore                   # the same: leaving, crashes and locking
     spike/hidden.sh spike/screen.mjs drop                      # connecting again: short interruptions, another browser
     spike/hidden.sh spike/screen.mjs away                      # the same: a viewer that sleeps for longer
+    spike/hidden.sh spike/screen.mjs mirror                    # the computer's own screen instead
     spike/hidden.sh spike/pairing.mjs                          # pairing, the dashboard, and getting around them
     spike/hidden.sh spike/settings.mjs                         # the settings, and whether hyprbeam does what they say
     spike/hidden.sh spike/service.mjs                          # the service, and what happens when it is stopped or crashes

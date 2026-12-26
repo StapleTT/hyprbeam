@@ -12,8 +12,9 @@ const USUAL = {
   fullscreen: true, // go there by itself
   sound: true,
   clipboard: true, // shared with the computer
+  mirror: 0, // 1 for the computer's own screen instead of a virtual one
   scale: 0, // of text and windows on the virtual screen; 0 for that of this device
-  most: 50, // megabits per second
+  most: 0, // megabits per second; 0 for what the host finds best
   stats: true, // shown over the picture
 };
 

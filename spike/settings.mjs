@@ -68,7 +68,7 @@ try {
   await until("the address leads back to the settings", 5000, () => isShown("settings"));
   const wanted = { lock: false, wait: 30, silence: true, pairing: false };
   check("the computer's are still there", await shown(), wanted);
-  check("this device's as well", await viewer.evaluate(`JSON.parse(localStorage.getItem("hyprbeam-settings"))`), { fullscreen: false, sound: false, clipboard: false, scale: 2, most: 5, stats: false });
+  check("this device's as well", await viewer.evaluate(`JSON.parse(localStorage.getItem("hyprbeam-settings"))`), { fullscreen: false, sound: false, clipboard: false, mirror: 0, scale: 2, most: 5, stats: false });
 
   check("only paired devices change them", await request("PUT", "settings", wanted, "wrong"), 401);
   check("not to a wait that is too short", await request("PUT", "settings", { ...wanted, wait: 0 }), 400);

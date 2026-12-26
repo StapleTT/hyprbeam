@@ -6,11 +6,26 @@
 //!
 //! Wireless links also pause for a moment now and then. That leaves a queue too, but one that then empties at full speed, so
 //! the bitrate only goes down when frames kept coming slowly.
+//!
+//! A higher bitrate costs delay even on a link that is not full: each frame takes longer to arrive and to decode. A viewer
+//! that asks for `auto` gets as much as that is worth.
 use std::collections::{BTreeMap, VecDeque};
 
 pub const START: u64 = 20_000_000;
 pub const MAX: u64 = 50_000_000;
 const MIN: u64 = 1_000_000;
+/// With `auto`, only a full link leads to less than this, never the delay of a frame. NVENC's pictures get visibly worse below.
+const GOOD: u64 = START;
+/// And more than this makes hardly any difference to see. A noisy scene has an SSIM of 0.848 at 50 Mbps, 0.876 at 110 and 0.883 at 150.
+const BEST: u64 = 100_000_000;
+/// What the size of the frames may add to their delay with `auto`, in the middle of ...
+const WORTH: u64 = 6 * MS;
+/// ... and this is too much. Between the two, the bitrate stays as it is.
+const TOO_MUCH: u64 = 8 * MS;
+/// How long to remember that a picture needs a bitrate because its frames get no smaller.
+const NEEDED_AGE: u64 = 10_000 * MS;
+/// Large frames to look at for that, a quarter of a second of them.
+const LOOK: usize = 15;
 
 const MS: u64 = 1_000_000; // times are in nanoseconds
 /// Queueing delay that means the link is full.
@@ -87,11 +102,47 @@ pub struct Rate {
     decoded_at: u64,
     /// Sequence before which to pause.
     pause_before: u32,
+    /// What large frames cost, if the viewer wants that to decide about `most`.
+    auto: Option<Costs>,
+    /// Frames per second that the viewer wants.
+    pub fps: u32,
+}
+
+#[derive(Default)]
+struct Costs {
+    /// Frames that arrived but are not decoded, by sequence: when, how long that took, and their size.
+    arrived: BTreeMap<u32, (u64, u64, u64)>,
+    /// How long recent ones took to arrive and then to decode, and their size.
+    recent: Vec<(u64, u64, u64)>,
+    /// Shortest usual time to decode one since the last key frame. More than that comes from the bitrate.
+    decode: Option<u64>,
+    /// What the bitrate should not go below, because the frames would not get smaller, and when that was seen.
+    needed: Option<(u64, u64)>,
+}
+
+impl Costs {
+    /// A usual frame: how long it took to arrive, how much longer than a small one to decode, and its size.
+    fn usual(&mut self) -> Option<(u64, u64, u64)> {
+        if self.recent.len() < LOOK {
+            return None;
+        }
+        let middle = |of: fn(&(u64, u64, u64)) -> u64| {
+            let mut all: Vec<_> = self.recent.iter().map(of).collect();
+            *all.select_nth_unstable(LOOK / 2).1
+        };
+        let (arrive, decode, bytes) = (middle(|f| f.0), middle(|f| f.1), middle(|f| f.2));
+        self.recent.clear();
+        let least = self.decode.map_or(decode, |least| least.min(decode));
+        self.decode = Some(least);
+        Some((arrive, decode - least, bytes))
+    }
 }
 
 impl Rate {
-    pub fn new(most: u64) -> Self {
-        let most = most.clamp(MIN, MAX);
+    /// `most` is what the viewer wants at most, or nothing for `auto`.
+    pub fn new(most: Option<u64>, fps: u32) -> Self {
+        let auto = most.is_none().then(Costs::default);
+        let most = most.unwrap_or(GOOD).clamp(MIN, MAX);
         Self {
             target: START.min(most),
             most,
@@ -111,6 +162,8 @@ impl Rate {
             held: 0,
             decoded_at: 0,
             pause_before: PAUSE_AFTER,
+            auto,
+            fps,
         }
     }
 
@@ -174,6 +227,13 @@ impl Rate {
         self.held_back = 0;
         let waited = self.arrivals.back().map_or(0, |a| a.at.saturating_sub(at + self.base()));
         let took = now.saturating_sub(at + self.base() + waited);
+        // Smaller frames than the bitrate allows do not tell what it costs.
+        let is_busy = self.is_busy();
+        if let Some(auto) = &mut self.auto
+            && is_busy
+        {
+            auto.arrived.insert(sequence, (now, waited + took, bytes));
+        }
         self.arrivals.push_back(Arrival {
             at: now,
             waited,
@@ -224,7 +284,54 @@ impl Rate {
     /// The browser has decoded this frame.
     pub fn decoded(&mut self, now: u64, sequence: u32) {
         self.decoded_at = now;
+        if let Some(auto) = &mut self.auto
+            && let Some((at, took, bytes)) = auto.arrived.remove(&sequence)
+        {
+            auto.arrived = auto.arrived.split_off(&sequence);
+            // A decoder that holds frames back says when the next one came, not how long it took.
+            let decode = if self.held == 0 { now.saturating_sub(at) } else { 0 };
+            auto.recent.push((took, decode, bytes));
+            if let Some((arrive, decode, bytes)) = auto.usual() {
+                self.weigh(now, arrive, decode, bytes);
+            }
+        }
         self.decoded = self.decoded.max(sequence.saturating_add(1)).min(self.next);
+    }
+
+    /// Decide what `auto` allows, from a usual frame.
+    fn weigh(&mut self, now: u64, arrive: u64, decode: u64, bytes: u64) {
+        let Some(auto) = &mut self.auto else { return };
+        // A busy picture has a least size. With a lower bitrate such frames get fewer, not smaller, so they get what they need, as
+        // long as the link has time to spare between them.
+        let needs = (bytes * 8 * self.fps as u64).min(bytes * 8 * 700_000_000 / arrive.max(1)).min(BEST);
+        if needs > self.target * 13 / 10 {
+            // More than encoders usually exceed the bitrate by.
+            auto.needed = Some((needs, now));
+            self.most = self.most.max(needs);
+            return;
+        }
+        let least = auto.needed.filter(|n| now < n.1 + NEEDED_AGE).map_or(GOOD, |n| n.0.max(GOOD));
+        let cost = arrive + decode;
+        let worth = (self.target as u128 * WORTH as u128 / cost.max(1) as u128).min(BEST as u128) as u64;
+        if cost < WORTH {
+            self.most = self.most.max(worth);
+        } else if cost < TOO_MUCH {
+            self.most = self.target.max(least);
+        } else {
+            // In small steps, as nobody should see them.
+            self.most = worth.max(self.target * 9 / 10).max(least);
+            if self.target > self.most {
+                self.target = self.most;
+                self.queue = 0; // the link is not full
+            }
+        }
+    }
+
+    /// A key frame may be the start of a picture of another size, which takes another time to decode.
+    pub fn key_frame(&mut self) {
+        if let Some(auto) = &mut self.auto {
+            *auto = Costs::default();
+        }
     }
 
     /// The browser's decoder failed, and the next one may behave differently.
@@ -262,6 +369,12 @@ impl Rate {
         self.arrivals.clear();
     }
 
+    /// Whether the picture needs the present bitrate.
+    fn is_busy(&self) -> bool {
+        let used = self.sent.iter().map(|s| s.1).sum::<u64>() * 8 * 1000 / (SPAN / MS);
+        used >= self.target * 7 / 10
+    }
+
     fn base(&self) -> u64 {
         self.round_trips.iter().map(|f| f.1).min().unwrap_or(0)
     }
@@ -291,15 +404,20 @@ impl Rate {
             return;
         }
         // A picture that does not need the present bitrate says nothing about whether the link could carry more.
-        let used = self.sent.iter().map(|s| s.1).sum::<u64>() * 8 * 1000 / (SPAN / MS);
-        if used < self.target * 7 / 10 {
+        if !self.is_busy() {
             return;
         }
         // Careful around the speed that was too much before. Well past it, the link has become faster.
         let near = self
             .ceiling
             .is_some_and(|(speed, at)| at + CEILING_AGE > now && self.target < speed * 110 / 100);
-        self.target = (self.target * if near { 101 } else { 108 } / 100).min(self.most);
+        // With `auto`, the frames have told already that more is possible.
+        let step = match (near, &self.auto) {
+            (true, _) => 101,
+            (false, None) => 108,
+            (false, Some(_)) => 120,
+        };
+        self.target = (self.target * step / 100).min(self.most);
         if self.ceiling.is_some_and(|(speed, _)| self.target > speed * 110 / 100) {
             self.ceiling = None;
         }
@@ -323,7 +441,7 @@ mod tests {
         /// Bytes that a frame has at least, however low the bitrate.
         least: u64,
         /// What the viewer wants.
-        most: u64,
+        most: Option<u64>,
         fps: u64,
     }
 
@@ -335,7 +453,7 @@ mod tests {
                 lossy: None,
                 demand: MAX,
                 least: 0,
-                most: MAX,
+                most: Some(MAX),
                 fps: 60,
             }
         }
@@ -345,7 +463,7 @@ mod tests {
     fn play(link: Link, seconds: u64) -> Vec<(u64, u64)> {
         let fps = link.fps;
         let frame = 1_000_000_000 / fps;
-        let mut rate = Rate::new(link.most);
+        let mut rate = Rate::new(link.most, fps as u32);
         let mut arriving: BTreeMap<(u64, u32), ()> = BTreeMap::new();
         let (mut free_at, mut paid) = (0, 0);
         let mut result = vec![];
@@ -451,11 +569,72 @@ mod tests {
     #[test]
     fn stays_below_what_the_viewer_wants() {
         let link = Link {
-            most: 5_000_000,
+            most: Some(5_000_000),
             ..Link::default()
         };
         assert!(play(link, 10).iter().all(|s| s.0 == 5_000_000));
-        assert_eq!([Rate::new(0).target(), Rate::new(u64::MAX).target()], [MIN, START]);
+        assert_eq!([Rate::new(Some(0), 60).target(), Rate::new(Some(u64::MAX), 60).target()], [MIN, START]);
+    }
+
+    #[test]
+    fn auto_weighs_quality_against_delay() {
+        // What it settles at, and how long a frame of that size takes on the link.
+        for (speed, least, most) in [
+            ((|_| 1_000_000_000) as fn(f64) -> u64, BEST, BEST),
+            (|_| 200_000_000, 60_000_000, 80_000_000),
+            (|_| 100_000_000, 30_000_000, 45_000_000),
+            (|_| 40_000_000, GOOD, GOOD), // the delay alone never leads to less
+        ] {
+            let seconds = play(
+                Link {
+                    speed,
+                    most: None,
+                    demand: u64::MAX,
+                    round_trip: 5 * MS,
+                    ..Link::default()
+                },
+                20,
+            );
+            assert!(
+                seconds[8..].iter().all(|s| (least..=most).contains(&s.0)),
+                "{least} to {most}: {seconds:?}"
+            );
+            assert!(seconds.iter().all(|s| s.0 >= GOOD), "{seconds:?}");
+        }
+        // But a link that is too slow for it does.
+        let link = Link {
+            speed: |_| 8_000_000,
+            most: None,
+            round_trip: 10 * MS,
+            ..Link::default()
+        };
+        assert!(play(link, 20)[6..].iter().all(|s| s.0 < 8_400_000 && s.0 > 4_800_000 && s.1 < 100));
+    }
+
+    #[test]
+    fn auto_gives_busy_pictures_their_frame_rate() {
+        // No frame gets smaller than this, so 20 Mbps would only be enough for 27 of them.
+        let link = Link {
+            speed: |_| 200_000_000,
+            most: None,
+            least: 90_000,
+            ..Link::default()
+        };
+        let seconds = play(link, 20);
+        assert!(seconds[8..].iter().all(|s| s.0 >= 40_000_000), "{seconds:?}");
+    }
+
+    #[test]
+    fn auto_counts_what_decoding_costs() {
+        // A link without limits, and a decoder that needs 3 ms and another one for every 10 Mbps.
+        let mut rate = Rate::new(None, 60);
+        for i in 0..1200 {
+            let now = 5_000 * MS + i as u64 * FRAME;
+            rate.sent(now, i, (rate.target() / 480) as usize, MS);
+            rate.arrived(now + MS, i);
+            rate.decoded(now + 4 * MS + rate.target() / 10, i);
+        }
+        assert!((75_000_000..100_000_000).contains(&rate.target()), "{}", rate.target());
     }
 
     #[test]
@@ -536,7 +715,7 @@ mod tests {
 
     #[test]
     fn notices_a_slow_decoder() {
-        let mut rate = Rate::new(MAX);
+        let mut rate = Rate::new(Some(MAX), 60);
         for i in 0..4 {
             rate.sent(5_000 * MS, i, 40_000, MS);
         }
@@ -555,7 +734,7 @@ mod tests {
 
     #[test]
     fn learns_what_a_decoder_holds_back() {
-        let mut rate = Rate::new(MAX);
+        let mut rate = Rate::new(Some(MAX), 60);
         let mut now = 5_000 * MS;
         for i in 0..40 {
             if rate.busy_until() > now {
@@ -574,7 +753,7 @@ mod tests {
 
     #[test]
     fn a_slow_decoder_holds_nothing_back() {
-        let mut rate = Rate::new(MAX);
+        let mut rate = Rate::new(Some(MAX), 60);
         let (mut now, mut done) = (5_000 * MS, 0);
         let mut decoding = VecDeque::new();
         for i in 0..40 {
@@ -628,7 +807,7 @@ mod tests {
 
     #[test]
     fn lowers_when_nothing_arrives() {
-        let mut rate = Rate::new(MAX);
+        let mut rate = Rate::new(Some(MAX), 60);
         for i in 0..30 {
             rate.sent(5_000 * MS + i as u64 * FRAME, i, 40_000, 5 * MS);
         }
@@ -637,7 +816,7 @@ mod tests {
         rate.arrived(5_600 * MS, 0);
         assert_eq!(rate.busy_until(), 0);
         // A picture that stood still is not a silent link.
-        let mut rate = Rate::new(MAX);
+        let mut rate = Rate::new(Some(MAX), 60);
         for i in 0..10 {
             let now = 5_000 * MS + i as u64 * 2_000 * MS;
             rate.sent(now, i, 40_000, 5 * MS);

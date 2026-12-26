@@ -15,6 +15,7 @@ public sealed partial class SettingsView : UserControl {
     InitializeComponent();
     filling = true;  // the slider moves its value into the range
     Limit.ItemsSource = Choices.Limits.Select(Choices.LimitName).ToList();
+    Display.ItemsSource = new[] { "Virtual display", "Mirror monitor" };
     Scaling.ItemsSource = Choices.Scales.Select(Choices.ScaleName).ToList();
     (Scroll.Maximum, Scroll.Minimum) = (Settings.MaxScrollSpeed, Settings.MinScrollSpeed);
     filling = false;
@@ -24,6 +25,8 @@ public sealed partial class SettingsView : UserControl {
     filling = true;
     Limit.SelectedIndex = Choices.Limits.IndexOf(settings.LimitMbps);
     Scaling.SelectedIndex = Choices.Scales.IndexOf(settings.Scale);
+    Display.SelectedIndex = settings.Mirror ? 1 : 0;
+    Scaling.IsEnabled = !settings.Mirror;
     Fullscreen.IsOn = settings.Fullscreen;
     Statistics.IsOn = settings.Statistics;
     Awake.IsOn = settings.KeepAwake;
@@ -43,8 +46,9 @@ public sealed partial class SettingsView : UserControl {
 
   private void Report() {
     if (filling) return;
+    Scaling.IsEnabled = Display.SelectedIndex != 1;
     Changed?.Invoke(new() {
-      LimitMbps = Choices.Limits[Math.Max(0, Limit.SelectedIndex)], Scale = Choices.Scales[Math.Max(0, Scaling.SelectedIndex)], Fullscreen = Fullscreen.IsOn, Statistics = Statistics.IsOn, KeepAwake = Awake.IsOn,
+      LimitMbps = Choices.Limits[Math.Max(0, Limit.SelectedIndex)], Scale = Choices.Scales[Math.Max(0, Scaling.SelectedIndex)], Mirror = Display.SelectedIndex == 1, Fullscreen = Fullscreen.IsOn, Statistics = Statistics.IsOn, KeepAwake = Awake.IsOn,
       ScrollSpeed = (int)Scroll.Value, Sound = Sound.IsOn, Clipboard = Copying.IsOn,
     });
   }

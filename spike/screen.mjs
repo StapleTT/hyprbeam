@@ -5,6 +5,7 @@
 //        hidden.sh screen.mjs restore   # leaving and crashes
 //        hidden.sh screen.mjs drop      # short interruptions, another browser, a new start of hyprbeam
 //        hidden.sh screen.mjs away      # a viewer that sleeps for longer
+//        hidden.sh screen.mjs mirror    # the computer's own screen instead
 //        ADDRESS=192.168.1.10 hidden.sh firefox.sh me@laptop screen.mjs follow    # or drop
 import { spawn, execFileSync } from "node:child_process";
 import dgram from "node:dgram";
@@ -18,8 +19,8 @@ const folder = process.env.XDG_RUNTIME_DIR;
 if (!folder.startsWith("/tmp/beam-")) throw new Error("run this with hidden.sh, or it turns your screens off");
 const hyprbeam = join(dirname(fileURLToPath(import.meta.url)), "../target/release/hyprbeam");
 const part = process.argv[2];
-const port = { follow: 48124, restore: 48126, drop: 48128, away: 48130 }[part];
-if (!port) throw new Error("which part? follow, restore, drop or away");
+const port = { follow: 48124, restore: 48126, drop: 48128, away: 48130, mirror: 48140 }[part];
+if (!port) throw new Error("which part? follow, restore, drop, away or mirror");
 const address = process.env.ADDRESS ?? "127.0.0.1";
 const running = [];
 const hyprctl = (...args) => execFileSync("hyprctl", args, { timeout: 5000 }).toString();
@@ -158,6 +159,69 @@ try {
     hyprctl("reload");
     await wait(200);
     await until("back after the configuration was reloaded", 6000, async () => layout() === "HYPRBEAM 1600x1000 1.25" && (await size()) === "1600x1000");
+  } else if (part === "mirror") {
+    const own = `${json("monitors", "all").find((m) => m.name === before[1].split(" ").at(-1)).width}x720`;
+    const isMirrored = async () => layout() === before[0] && (await size()).startsWith(own) && (await viewer.evaluate("document.getElementById('message').textContent")) === "";
+    const choose = (mirror) => viewer.evaluate(`localStorage.setItem("hyprbeam-settings", '{ "mirror": ${mirror} }')`);
+    const unlock = async () => {
+      execFileSync("qs", ["-p", lockFile, "ipc", "call", "lock", "unlock"], { timeout: 5000 });
+      await until("unlocked", 3000, () => !isLocked());
+      hyprctl("eval", 'hl.dispatch(hl.dsp.focus({ workspace = "1" }))'); // as desktop shells do
+    };
+    const lock = async () => {
+      execFileSync("loginctl", ["lock-session"], { timeout: 5000, env: { ...process.env, LOCKER } });
+      await until("locked by hand", 3000, isLocked);
+      await wait(300);
+    };
+    const disconnect = () => viewer.evaluate("document.getElementById('stop').click()");
+    const areAsleep = () => json("monitors").every((m) => !m.dpmsStatus);
+
+    await choose(1);
+    await viewer.reload();
+    await until("after a virtual screen, its own one is back and shown", 9000, isMirrored);
+    check("locked, as after every virtual screen", isLocked(), true);
+    await unlock();
+    await disconnect();
+    await until("it was locked at first, so it is again", 2000, isLocked);
+    await unlock();
+
+    await open(link);
+    await until("its own screen is shown", 8000, isMirrored);
+    check("the app stayed where it was", windows(), before[1]);
+    const at = json("monitors").find((m) => m.name === before[1].split(" ").at(-1));
+    await viewer.evaluate(`(() => { const s = document.getElementById("screen").getBoundingClientRect(), stage = document.getElementById("stage");
+      stage.dispatchEvent(new PointerEvent("pointermove", { clientX: s.x + s.width / 4, clientY: s.y + s.height / 2 }));
+      for (const type of ["keydown", "keyup"]) stage.dispatchEvent(new KeyboardEvent(type, { code: "KeyM", key: "m", bubbles: true, cancelable: true })); })()`);
+    await until("keys arrive", 2000, () => /^appm/.test(json("clients")[0].title));
+    const { x, y } = json("cursorpos");
+    const shape = await viewer.evaluate(`(() => { const s = document.getElementById("screen"), b = s.getBoundingClientRect(), k = Math.min(b.width / s.width, b.height / s.height); return [(b.width - s.width * k) / 2 / b.width, (b.height - s.height * k) / 2 / b.height, s.width * k / b.width]; })()`);
+    const wantX = at.x + at.width * (0.25 - shape[0]) / shape[2];
+    check("the mouse is where the viewer points", [Math.abs(x - wantX) < 2, Math.abs(y - at.y - at.height / 2) < 2], [true, true]);
+    await viewer.resize(1000, 900, 1);
+    await wait(1500);
+    check("another window changes nothing", [layout(), await isMirrored()], [before[0], true]);
+    await disconnect();
+    await wait(1500);
+    check("it stays unlocked if it was", [layout(), isLocked()], [before[0], false]);
+
+    await lock();
+    hyprctl("eval", 'hl.dispatch(hl.dsp.dpms({ action = "off" }))');
+    await until("the screens sleep", 2000, areAsleep);
+    await open(link);
+    await until("a sleeping screen wakes up for the viewer", 8000, async () => !areAsleep() && (await isMirrored()));
+    await unlock();
+    host.kill("SIGKILL");
+    await until("locked and asleep again after a crash", 6000, () => isLocked() && areAsleep());
+    hyprctl("eval", 'hl.dispatch(hl.dsp.dpms({ action = "on" }))');
+    await unlock();
+
+    host = await serve();
+    await until("the viewer comes back by itself", 12000, isMirrored);
+    await choose(0);
+    await viewer.resize(1280, 800, 1.25);
+    await viewer.reload();
+    await until("the virtual screen can be chosen again", 9000, async () => layout() === "HYPRBEAM 1600x1000 1.25" && (await size()) === "1600x1000");
+    check("nothing went wrong on the host", /rror|panick|cannot|could not be/.test(host.said.replace(/no item in the bar.*/, "")) && host.said, false);
   } else if (part === "drop" || part === "away") {
     const says = () => viewer.evaluate("document.getElementById('message').textContent");
     const visits = () => host.said.split("is watching").length - 1;

@@ -11,28 +11,34 @@ public struct StreamRequest: Equatable {
   public var scale: Double
   /// Pictures per second that this screen can show.
   public var hertz: Int
-  /// Highest video bitrate.
+  /// Highest video bitrate, or 0 to let the host decide.
   public var limitMbps: Int
+  /// Whether to show the host's own monitor instead of a virtual display.
+  public var mirror: Bool
 
   /// - Parameters:
   ///   - points: Size of the window's inside in points.
   ///   - backingScale: Pixels per point.
   ///   - scale: Scaling of windows, or nil for that of this Mac.
   ///   - hertz: Pictures per second that this screen can show.
-  public init(visit: String = UUID().uuidString, points: CGSize, backingScale: Double, scale: Double? = nil, hertz: Int, limitMbps: Int) {
+  ///   - mirror: Whether to show the host's own monitor instead of a virtual display.
+  public init(visit: String = UUID().uuidString, points: CGSize, backingScale: Double, scale: Double? = nil, hertz: Int, limitMbps: Int, mirror: Bool = false) {
     self.visit = visit
     width = Int(points.width * backingScale)
     height = Int(points.height * backingScale)
     self.scale = scale ?? backingScale
     self.hertz = hertz
     self.limitMbps = limitMbps
+    self.mirror = mirror
   }
 
   /// The line about the window and its screen.
-  public var screen: String { "screen \(width) \(height) \(scale) \(hertz)" }
+  public var screen: String { "screen \(width) \(height) \(scale) \(hertz)\(mirror ? " mirror" : "")" }
 
   /// The first lines of a connection, as src/server.rs describes them.
-  public func hello(secret: String, again: Bool) -> String { "\(secret)\n\(again ? "return" : "open") \(visit)\nlimit \(limitMbps)\n\(screen)\n" }
+  public func hello(secret: String, again: Bool) -> String {
+    "\(secret)\n\(again ? "return" : "open") \(visit)\nlimit \(limitMbps == 0 ? "auto" : String(limitMbps))\n\(screen)\n"
+  }
 }
 
 /// A frame, sound or cursor from the host. Each comes on a stream of its own, with a header that src/server.rs describes.

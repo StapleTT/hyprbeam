@@ -99,9 +99,9 @@ struct HomeView: View {
         newName = host.name
         renaming = host
       }
-      Picker("Data limit", selection: Binding(get: { host.limitMbps }, set: { store.setLimit($0, for: host) })) {
+      Picker("Bitrate", selection: Binding(get: { host.limitMbps }, set: { store.setLimit($0, for: host) })) {
         Text("As in Settings").tag(Int?.none)
-        ForEach(StreamSettings.limits, id: \.self) { Text("\($0) Mbps").tag(Int?.some($0)) }
+        ForEach(StreamSettings.limits, id: \.self) { Text(verbatim: StreamSettings.limitName($0)).tag(Int?.some($0)) }
       }
       .pickerStyle(.menu)
       Divider()

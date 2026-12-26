@@ -33,6 +33,8 @@ pub enum Command {
 }
 
 pub struct Viewer {
+    /// The screen to show.
+    pub output: String,
     /// Ends with the error if the screen cannot be captured any more.
     pub frames: UnboundedSender<Result<Frame>>,
     pub limits: Arc<Limits>,
@@ -60,7 +62,7 @@ pub struct Frame {
 }
 
 /// Serve viewers until the command sender is gone.
-pub fn run(output: &str, commands: Receiver<Command>) {
+pub fn run(commands: Receiver<Command>) {
     let mut viewer: Option<Viewer> = None;
     let mut worked = now();
     loop {
@@ -73,7 +75,7 @@ pub fn run(output: &str, commands: Receiver<Command>) {
             worked = now();
         }
         // All of this is made anew when the screen changes, and gone while nobody watches.
-        if let Err(error) = stream(output, &commands, &mut viewer, &mut worked) {
+        if let Err(error) = stream(&commands, &mut viewer, &mut worked) {
             if now() < worked + PATIENCE {
                 std::thread::sleep(Duration::from_millis(50));
             } else if let Some(viewer) = viewer.take() {
@@ -105,14 +107,16 @@ fn open(gpu: &Gpu, output: &str, bitrate: u64, fps: u32) -> Result<(Capture, Enc
     Ok((capture, encoder))
 }
 
-/// Returns when the viewer has left or wants another frame rate. `worked` is when the last picture was captured.
-fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer>, worked: &mut u64) -> Result<()> {
-    let mut bitrate = viewer.as_ref().map_or(rate::START, |v| v.limits.bitrate.load(Ordering::Relaxed));
-    let fps = viewer.as_ref().map_or(FPS, |v| v.limits.fps.load(Ordering::Relaxed));
+/// Returns when the viewer has left or wants another screen or frame rate. `worked` is when the last picture was captured.
+fn stream(commands: &Receiver<Command>, viewer: &mut Option<Viewer>, worked: &mut u64) -> Result<()> {
+    let Some(first) = viewer.as_ref() else { return Ok(()) };
+    let output = first.output.clone();
+    let mut bitrate = first.limits.bitrate.load(Ordering::Relaxed);
+    let fps = first.limits.fps.load(Ordering::Relaxed);
     let period = 1_000_000_000 / fps as u64;
     let most_repeats = (REPEATS * fps as f64).round() as u32;
     let gpu = Gpu::new()?;
-    let (mut capture, mut encoder) = open(&gpu, output, bitrate, fps)?;
+    let (mut capture, mut encoder) = open(&gpu, &output, bitrate, fps)?;
     let mut key = true;
     let mut paid = 0u64; // time up to which the frame rate is used up
     let mut fresh = false; // whether `last` is still to be sent
@@ -132,7 +136,7 @@ fn stream(output: &str, commands: &Receiver<Command>, viewer: &mut Option<Viewer
         }
         if viewer
             .as_ref()
-            .is_none_or(|v| v.frames.is_closed() || v.limits.fps.load(Ordering::Relaxed) != fps)
+            .is_none_or(|v| v.frames.is_closed() || v.output != output || v.limits.fps.load(Ordering::Relaxed) != fps)
         {
             return Ok(());
         }

@@ -19,7 +19,7 @@ It connects to [hyprbeam](../../README.md) on a computer with Hyprland.
 
 The home page lists your saved hosts, and hosts on the local network by themselves. Add others by address with
 **Add host**, such as a Tailscale address; the port is 48100 unless you add another one. The "…" menu on a host renames,
-removes or pairs it again, or sets its own data limit.
+removes or pairs it again, or sets its own bitrate.
 
 Click a host with a lock to pair. The host shows a code of six digits, in a notification and in hyprbeam's terminal. Enter
 it on the PC. The dashboard of the host lists the PC from then on, and can remove it, which also ends its stream.
@@ -34,8 +34,9 @@ Hosts and settings are in `%LOCALAPPDATA%\hyprbeam`. The access in there is encr
 The gear on the home page opens them. They apply from the next connection.
 
 - Auto fullscreen
-- Window scaling, for hosts that stream a virtual screen
-- Data limit, from 2 to 50 Mbps. The one in a host's menu comes first.
+- Display: a virtual one that fits the window, or the host's own monitor as it is
+- Window scaling, for a virtual display
+- Bitrate: Auto, or an upper limit from 2 to 50 Mbps. The one in a host's menu comes first.
 - Sound
 - Shared clipboard
 - Touchpad scrolling speed

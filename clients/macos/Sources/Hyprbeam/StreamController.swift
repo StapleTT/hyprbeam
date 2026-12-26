@@ -56,7 +56,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     title = host.name
     request = StreamRequest(
       points: settings.fullscreen ? Self.fullscreenSize(of: screen) : Self.windowSize(on: screen), backingScale: screen.backingScaleFactor,
-      scale: Self.scale(settings), hertz: Self.hertz(of: screen), limitMbps: host.limitMbps ?? settings.limitMbps)
+      scale: Self.scale(settings), hertz: Self.hertz(of: screen), limitMbps: host.limitMbps ?? settings.limitMbps, mirror: settings.mirror)
     connection = StreamConnection(address: host.address, fingerprint: fingerprint, secret: secret, request: request)
     clipboard = ClipboardSync(pasteboard: Self.pasteboard) { [connection] in connection.sendClipboard($0) }
     self.onEnded = onEnded
@@ -210,7 +210,7 @@ final class StreamController: NSObject, NSWindowDelegate {
       guard let self, let window = self.window, let view = self.view, !window.isMiniaturized else { return }
       self.request = StreamRequest(
         visit: self.request.visit, points: view.bounds.size, backingScale: window.backingScaleFactor, scale: Self.scale(self.settings),
-        hertz: Self.hertz(of: window.screen), limitMbps: self.request.limitMbps)
+        hertz: Self.hertz(of: window.screen), limitMbps: self.request.limitMbps, mirror: self.request.mirror)
       self.connection.resize(self.request)
     }
   }

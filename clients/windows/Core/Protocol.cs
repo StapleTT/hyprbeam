@@ -10,13 +10,14 @@ namespace Hyprbeam.Core;
 /// <param name="Width">Width for a virtual screen in pixels.</param>
 /// <param name="Height">Height for a virtual screen in pixels.</param>
 /// <param name="Scale">Scaling of windows on it, 1 for 100 %.</param>
-/// <param name="LimitMbps">Highest video bitrate.</param>
-public sealed record StreamRequest(string Visit, int Width, int Height, double Scale, int LimitMbps) {
+/// <param name="LimitMbps">Highest video bitrate, or 0 to let the host decide.</param>
+/// <param name="Mirror">Whether to show the host's own monitor instead of a virtual display.</param>
+public sealed record StreamRequest(string Visit, int Width, int Height, double Scale, int LimitMbps, bool Mirror = false) {
   /// <summary>The line about the window.</summary>
-  public string Screen => string.Create(CultureInfo.InvariantCulture, $"screen {Width} {Height} {Scale}");
+  public string Screen => string.Create(CultureInfo.InvariantCulture, $"screen {Width} {Height} {Scale}{(Mirror ? " mirror" : "")}");
 
   /// <summary>The first lines of a connection, as src/server.rs describes them.</summary>
-  public string Hello(string token, bool again) => $"{token}\n{(again ? "return" : "open")} {Visit}\nlimit {LimitMbps}\n{Screen}\n";
+  public string Hello(string token, bool again) => $"{token}\n{(again ? "return" : "open")} {Visit}\nlimit {(LimitMbps == 0 ? "auto" : LimitMbps)}\n{Screen}\n";
 }
 
 /// <summary>A frame, sound or cursor from the host. Each comes on a stream of its own, with a header that src/server.rs describes.</summary>

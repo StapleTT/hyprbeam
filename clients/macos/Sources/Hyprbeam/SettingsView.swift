@@ -7,6 +7,7 @@ struct SettingsView: View {
   private static let usual = StreamSettings()
 
   @AppStorage(Key.fullscreen, store: HostStore.defaults) private var fullscreen = Self.usual.fullscreen
+  @AppStorage(Key.mirror, store: HostStore.defaults) private var mirror = Self.usual.mirror
   @AppStorage(Key.scale, store: HostStore.defaults) private var scale = Self.usual.scale
   @AppStorage(Key.limit, store: HostStore.defaults) private var limit = Self.usual.limitMbps
   @AppStorage(Key.sound, store: HostStore.defaults) private var sound = Self.usual.sound
@@ -19,15 +20,22 @@ struct SettingsView: View {
     Form {
       Section {
         Toggle(isOn: $fullscreen) { row("Auto fullscreen", "Fullscreen has the least delay.") }
+        Picker(selection: $mirror) {
+          Text("Virtual display").tag(false)
+          Text("Mirror monitor").tag(true)
+        } label: {
+          row("Display", "A virtual display fits this Mac and turns the host's monitors off. Mirroring leaves them on, so anyone in the room can watch.")
+        }
         Picker(selection: $scale) {
           ForEach(StreamSettings.scales, id: \.self) { Text(verbatim: $0 == 0 ? "Like this Mac" : "\($0) %").tag($0) }
         } label: {
-          row("Window scaling", "For hosts that stream a virtual screen.")
+          row("Window scaling", "For a virtual display.")
         }
+        .disabled(mirror)
         Picker(selection: $limit) {
-          ForEach(StreamSettings.limits, id: \.self) { Text("\($0) Mbps").tag($0) }
+          ForEach(StreamSettings.limits, id: \.self) { Text(verbatim: StreamSettings.limitName($0)).tag($0) }
         } label: {
-          row("Data limit", "Lower limits make moving pictures less sharp. Control-click a host to set another one for that host.")
+          row("Bitrate", "Auto uses up to 100 Mbps, as long as that adds almost no delay. The others are upper limits. Control-click a host to set another one for that host.")
         }
         Toggle("Sound", isOn: $sound)
         Toggle("Shared clipboard", isOn: $clipboard)

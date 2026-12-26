@@ -145,7 +145,7 @@
   .row:hover { background: oklch(0.235 0.019 320); }
   .row span { font-weight: 500; line-height: 1.35; }
   .row small { display: block; margin-top: 0.15rem; color: var(--quiet); font-size: 0.875rem; font-weight: 400; text-wrap: pretty; }
-  fieldset:disabled .row { cursor: default; opacity: 0.55; }
+  :is(fieldset:disabled .row, .row:has(select:disabled)) { cursor: default; opacity: 0.55; }
   .row input { appearance: none; position: relative; width: 3.5rem; height: 2.1rem; padding: 0; border-radius: 1.05rem; background: var(--higher); cursor: inherit; transition: background-color 0.25s; }
   .row input::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg in oklab, var(--orange), var(--pink)); opacity: 0; transition: opacity 0.25s; }
   .row input::after { content: ""; position: absolute; top: 0.55rem; left: 0.55rem; width: 1rem; height: 1rem; border-radius: 0.5rem; background: var(--quiet); transition: left 0.35s var(--settle), width 0.35s var(--settle), scale 0.35s var(--settle), background-color 0.25s; }
@@ -276,8 +276,9 @@
           <label class="row"><span>Auto fullscreen</span><input type="checkbox" role="switch" name="fullscreen"></label>
           <label class="row"><span>Sound</span><input type="checkbox" role="switch" name="sound"></label>
           <label class="row"><span>Shared clipboard</span><input type="checkbox" role="switch" name="clipboard"></label>
-          <label class="row" data-virtual><span>Window scaling</span><select name="scale"><option value="0">Like this device</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option><option value="2.5">250%</option><option value="3">300%</option></select></label>
-          <label class="row"><span>Data limit<small>Lower limits make moving pictures less sharp.</small></span><select name="most"><option value="50">50 Mbps</option><option value="20">20 Mbps</option><option value="10">10 Mbps</option><option value="5">5 Mbps</option><option value="2">2 Mbps</option></select></label>
+          <label class="row" data-virtual><span>Display<small>A virtual display fits this device and turns the monitors of <bdi>the computer</bdi> off. Mirroring leaves them on, so anyone in the room can watch.</small></span><select name="mirror"><option value="0">Virtual display</option><option value="1">Mirror monitor</option></select></label>
+          <label class="row" data-virtual id="scaling"><span>Window scaling</span><select name="scale"><option value="0">Like this device</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option><option value="2.5">250%</option><option value="3">300%</option></select></label>
+          <label class="row"><span>Bitrate<small>Auto uses up to 100 Mbps, as long as that adds almost no delay. The others are upper limits.</small></span><select name="most"><option value="0">Auto</option><option value="50">50 Mbps</option><option value="20">20 Mbps</option><option value="10">10 Mbps</option><option value="5">5 Mbps</option><option value="2">2 Mbps</option></select></label>
           <label class="row"><span>Statistics and info<small>Frame rate, bitrate and delay over the picture.</small></span><input type="checkbox" role="switch" name="stats"></label>
         </fieldset>
       </div>

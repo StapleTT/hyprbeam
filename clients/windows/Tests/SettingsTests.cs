@@ -7,7 +7,7 @@ namespace Hyprbeam.Tests;
 public class SettingsTests {
   [TestMethod]
   public void SurviveSaving() {
-    var changed = new Settings { LimitMbps = 20, Scale = 150, Fullscreen = false, Statistics = true, KeepAwake = false, ScrollSpeed = 150, Sound = false, Clipboard = false };
+    var changed = new Settings { LimitMbps = 20, Scale = 150, Mirror = true, Fullscreen = false, Statistics = true, KeepAwake = false, ScrollSpeed = 150, Sound = false, Clipboard = false };
     Assert.AreEqual(changed, Settings.Parse(changed.ToJson()));
     Assert.AreEqual(new Settings(), Settings.Parse("{}"));
   }
@@ -15,7 +15,7 @@ public class SettingsTests {
   [TestMethod]
   public void BadValuesBecomeGoodOnes() {
     var settings = Settings.Parse("""{"LimitMbps":-7,"Scale":3,"ScrollSpeed":99999,"Unknown":1}""");
-    Assert.AreEqual((50, 0, Settings.MaxScrollSpeed), (settings.LimitMbps, settings.Scale, settings.ScrollSpeed));
+    Assert.AreEqual((0, 0, Settings.MaxScrollSpeed), (settings.LimitMbps, settings.Scale, settings.ScrollSpeed));
     foreach (var damaged in new[] { "", "{", "[]", """{"Sound":"loud"}""" }) Assert.Throws<JsonException>(() => Settings.Parse(damaged), damaged);
   }
 

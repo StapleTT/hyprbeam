@@ -1,5 +1,6 @@
 //! A screen of its own for the viewer, in the size and scale of the viewer's window. The computer's other screens are off
-//! meanwhile, so their windows are on this one, and nobody in the room sees them.
+//! meanwhile, so their windows are on this one, and nobody in the room sees them. Or, if the viewer wants that, one of the
+//! computer's own screens as it is.
 // ponytail: Hyprland with a Lua configuration only
 use crate::settings::Store;
 use crate::speakers::unwatched;
@@ -31,7 +32,6 @@ const SMALLEST: f64 = 320.0;
 /// Finds out which workspace to show on the next screen. A lock screen may show an empty one meanwhile, and not know that
 /// it should go back on another screen. The one with the window used last is right then.
 const WORKSPACE: &str = r#"
-locked() { hyprctl locked | grep -q true; }
 workspace=$(hyprctl activeworkspace | sed -n '1s/^workspace \([0-9]*\) (.*/\1/p')
 if locked && hyprctl activeworkspace | grep -q 'windows: 0$'; then
   last=$(hyprctl clients | awk '$1 == "workspace:" { on = $2 } $1 == "focusHistoryID:" && $2 == 0 && on > 0 { print on }')
@@ -39,10 +39,13 @@ if locked && hyprctl activeworkspace | grep -q 'windows: 0$'; then
 fi
 "#;
 
-/// Locks the computer, unless its settings say otherwise, and brings the other screens back. It runs after WORKSPACE, once its input is closed, which also
-/// happens when hyprbeam crashes.
-const RESTORE: &str = r#"
-asleep=$(hyprctl monitors | grep 'dpmsStatus: 0$')
+/// Puts the screens back to sleep if they were `asleep`. Nothing else would before somebody uses the computer.
+const SLEEP: &str = r#"
+[ "$asleep" ] && hyprctl eval 'hl.dispatch(hl.dsp.dpms({ action = "off" }))'
+"#;
+
+/// Locks the computer, unless its settings say otherwise.
+const LOCK: &str = r#"
 wait_locked() {
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
     locked && return
@@ -59,6 +62,10 @@ if ! locked && ! grep -q '"lock": false' "$4"; then
     wait_locked || echo "the computer could not be locked, so its screens show everything" >&2
   fi
 fi
+"#;
+
+/// Brings the other screens back. All of this runs once its input is closed, which also happens when hyprbeam crashes.
+const RESTORE: &str = r#"
 [ "$2" ] && hyprctl setcursor "$2" "$3"
 # The only way back to what the configuration says about each screen is to reload it. That is true for the virtual one as well,
 # and Hyprland may pick a large scale for it. Bars that open on the other screens meanwhile would draw their icons that large,
@@ -76,9 +83,9 @@ done
 sleep 0.3
 hyprctl output remove "$1"
 [ "$workspace" ] && hyprctl eval "hl.dispatch(hl.dsp.focus({ workspace = \"$workspace\" }))"
-# Nothing else would put them back to sleep before somebody uses the computer.
-[ "$asleep" ] && hyprctl eval 'hl.dispatch(hl.dsp.dpms({ action = "off" }))'
 "#;
+
+const LOCKED: &str = "locked() { hyprctl locked | grep -q true; }\n";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Mode {
@@ -119,8 +126,38 @@ impl Mode {
 }
 
 pub struct Request {
-    pub mode: Mode,
-    pub done: oneshot::Sender<Result<()>>,
+    /// The virtual screen's, or nothing for the computer's own screen.
+    pub mode: Option<Mode>,
+    /// Gets the name of the screen to show.
+    pub done: oneshot::Sender<Result<String>>,
+}
+
+/// A program that waits for its input to be closed, and then leaves the computer as it should be without a viewer.
+struct Restorer {
+    program: Child,
+    /// Whether it also brings the computer's own screens back.
+    is_virtual: bool,
+}
+
+impl Restorer {
+    fn start(script: &str, is_virtual: bool, arguments: [&str; 2], settings: &Path) -> Result<Self> {
+        let program = Command::new("sh")
+            .args(["-c", &format!("trap '' INT TERM HUP\n{LOCKED}{script}")])
+            .args(["sh", NAME])
+            .args(arguments)
+            .arg(settings)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .process_group(0) // or Ctrl+C would reach its programs as well
+            .spawn()
+            .context("cannot start sh")?;
+        Ok(Self { program, is_virtual })
+    }
+
+    async fn finish(&mut self) {
+        drop(self.program.stdin.take());
+        let _ = self.program.wait().await;
+    }
 }
 
 /// Never ends. `viewers` is how many there are. The screen stays for `patience` after the last one, or as long as the settings say
@@ -138,20 +175,22 @@ pub async fn run(
             () = hold(&mut requests, &mut restorer, &settings.path) => {}
         }
         if let Some(mut restorer) = restorer {
-            drop(restorer.stdin.take());
-            let _ = restorer.wait().await;
+            restorer.finish().await;
         }
     }
 }
 
 /// Keep the screens as requested. Never ends.
-async fn hold(requests: &mut mpsc::UnboundedReceiver<Request>, restorer: &mut Option<Child>, settings: &Path) {
+async fn hold(requests: &mut mpsc::UnboundedReceiver<Request>, restorer: &mut Option<Restorer>, settings: &Path) {
     let mut held = None;
     loop {
         tokio::select! {
             Some(Request { mode, done }) = requests.recv() => {
-                let result = apply(mode, restorer, settings).await;
-                held = result.is_ok().then_some(mode);
+                let result = match mode {
+                    Some(mode) => apply(mode, restorer, settings).await.map(|()| NAME.to_owned()),
+                    None => mirror(restorer, settings).await,
+                };
+                held = mode.filter(|_| result.is_ok());
                 let _ = done.send(result);
             }
             () = sleep(CHECK), if held.is_some() => {
@@ -168,25 +207,48 @@ async fn hold(requests: &mut mpsc::UnboundedReceiver<Request>, restorer: &mut Op
     }
 }
 
-async fn apply(mode: Mode, restorer: &mut Option<Child>, settings: &Path) -> Result<()> {
+/// Leave the computer's own screens as they are, and find out which one is in use. Afterwards the computer is only locked if it
+/// was before, or whoever unlocks it from elsewhere would leave it open.
+async fn mirror(restorer: &mut Option<Restorer>, settings: &Path) -> Result<String> {
+    if let Some(before) = restorer.as_mut().filter(|r| r.is_virtual) {
+        before.finish().await;
+        *restorer = None;
+    }
+    let own = |screens: Vec<Screen>| {
+        let mut own: Vec<_> = screens.into_iter().filter(|s| s.is_on && s.name != NAME).collect();
+        own.sort_by_key(|s| !s.is_focused);
+        own.into_iter().next()
+    };
+    let screen = own(screens().await?).context("the computer has no screen that is on")?;
+    if restorer.is_none() && (is_locked().await? || screen.is_asleep) {
+        let lock = if is_locked().await? { LOCK } else { "" };
+        let asleep = if screen.is_asleep { "yes" } else { "" };
+        let script = format!("cat >/dev/null\n{lock}asleep={asleep}\n{SLEEP}");
+        *restorer = Some(Restorer::start(&script, false, ["", ""], settings)?);
+    }
+    if screen.is_asleep {
+        evaluate(r#"hl.dispatch(hl.dsp.dpms({ action = "on" }))"#).await?;
+    }
+    Ok(screen.name)
+}
+
+async fn apply(mode: Mode, restorer: &mut Option<Restorer>, settings: &Path) -> Result<()> {
     let exists = |screens: &[Screen]| screens.iter().any(|s| s.name == NAME);
     let is_new = !exists(&screens().await?);
-    let find = crate::helper(&["sh", "-c", &format!("{WORKSPACE} echo $workspace")]).output().await?;
+    let find = crate::helper(&["sh", "-c", &format!("{LOCKED}{WORKSPACE} echo $workspace")])
+        .output()
+        .await?;
     let workspace = String::from_utf8_lossy(&find.stdout).trim().to_owned();
+    if let Some(mut mirrored) = restorer.take_if(|r| !r.is_virtual) {
+        mirrored.program.kill().await?; // the other one does all that it would have done
+    }
     if restorer.is_none() {
         let (cursors, size) = theme::hide().await.unwrap_or_else(|error| {
             eprintln!("the cursor stays in the picture: {error:#}");
             Default::default()
         });
-        let started = Command::new("sh")
-            .args(["-c", &format!("trap '' INT TERM HUP\ncat >/dev/null\n{WORKSPACE}{RESTORE}")])
-            .args(["sh", NAME, &cursors, &size])
-            .arg(settings)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .process_group(0) // or Ctrl+C would reach its programs as well
-            .spawn();
-        *restorer = Some(started.context("cannot start sh")?);
+        let script = format!("cat >/dev/null\n{WORKSPACE}asleep=$(hyprctl monitors | grep 'dpmsStatus: 0$')\n{LOCK}{RESTORE}{SLEEP}");
+        *restorer = Some(Restorer::start(&script, true, [&cursors, &size], settings)?);
     }
     let Mode { width, height, .. } = mode;
     let scale = mode.scale();
@@ -226,6 +288,8 @@ struct Screen {
     size: (u32, u32),
     scale: f64,
     is_on: bool,
+    is_focused: bool,
+    is_asleep: bool,
 }
 
 fn is_ready(screens: &[Screen], mode: Mode) -> bool {
@@ -270,6 +334,8 @@ fn parse(text: &str) -> Vec<Screen> {
             size: (width.parse().ok()?, height.parse().ok()?),
             scale: value("scale")?.parse().ok()?,
             is_on: value("disabled")? == "false",
+            is_focused: value("focused") == Some("yes"),
+            is_asleep: value("dpmsStatus") == Some("0"),
         })
     };
     format!("\n{text}").split("\nMonitor ").filter_map(one).collect()

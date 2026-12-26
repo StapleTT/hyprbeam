@@ -11,13 +11,14 @@ final class SettingsTests: XCTestCase {
     saved.set(10, forKey: StreamSettings.Key.limit)
     saved.set(150, forKey: StreamSettings.Key.scale)
     saved.set(false, forKey: StreamSettings.Key.sound)
+    saved.set(true, forKey: StreamSettings.Key.mirror)
     saved.set(9000.0, forKey: StreamSettings.Key.scrollSpeed)
     var expected = StreamSettings()
-    (expected.limitMbps, expected.scale, expected.sound, expected.scrollSpeed) = (10, 150, false, 300)
+    (expected.limitMbps, expected.scale, expected.sound, expected.scrollSpeed, expected.mirror) = (10, 150, false, 300, true)
     XCTAssertEqual(StreamSettings(saved), expected)
     saved.set(7, forKey: StreamSettings.Key.limit)
     saved.set("large", forKey: StreamSettings.Key.scale)
-    (expected.limitMbps, expected.scale) = (50, 0)
+    (expected.limitMbps, expected.scale) = (0, 0)
     XCTAssertEqual(StreamSettings(saved), expected)
   }
 

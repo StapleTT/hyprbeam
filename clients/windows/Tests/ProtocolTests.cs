@@ -33,6 +33,7 @@ public class ProtocolTests {
     var request = new StreamRequest("abc", 2880, 1800, 1.75, 20);
     Assert.AreEqual("secret\nopen abc\nlimit 20\nscreen 2880 1800 1.75\n", request.Hello("secret", false));
     Assert.StartsWith("secret\nreturn abc\n", request.Hello("secret", true));
+    Assert.AreEqual("secret\nopen abc\nlimit auto\nscreen 2880 1800 1.75 mirror\n", (request with { LimitMbps = 0, Mirror = true }).Hello("secret", false));
   }
 
   [TestMethod]

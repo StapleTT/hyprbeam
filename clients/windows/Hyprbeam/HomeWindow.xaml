@@ -31,7 +31,7 @@
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="FillLimits">
                 <MenuFlyoutItem Text="Rename" Tag="{x:Bind}" Click="Rename"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                <MenuFlyoutSubItem Text="Data limit"><MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE9E9;" /></MenuFlyoutSubItem.Icon></MenuFlyoutSubItem>
+                <MenuFlyoutSubItem Text="Bitrate"><MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE9E9;" /></MenuFlyoutSubItem.Icon></MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Pair again" Tag="{x:Bind}" Click="PairAgain"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Remove" Tag="{x:Bind}" Click="Remove"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

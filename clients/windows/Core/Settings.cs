@@ -4,12 +4,12 @@ namespace Hyprbeam.Core;
 
 /// <summary>What the user can choose from, the usual one first. The dashboard in the browser offers the same.</summary>
 public static class Choices {
-  /// <summary>Highest video bitrates in megabits per second. The host goes below them by itself when the network needs it.</summary>
-  public static IReadOnlyList<int> Limits { get; } = [50, 20, 10, 5, 2];
+  /// <summary>Highest video bitrates in megabits per second, or 0 to let the host weigh quality against delay. It goes below them by itself when the network needs it.</summary>
+  public static IReadOnlyList<int> Limits { get; } = [0, 50, 20, 10, 5, 2];
   /// <summary>Scaling of windows on a virtual screen in percent, or 0 for that of this PC.</summary>
   public static IReadOnlyList<int> Scales { get; } = [0, 100, 125, 150, 175, 200, 250, 300];
 
-  public static string LimitName(int mbps) => $"{mbps} Mbps";
+  public static string LimitName(int mbps) => mbps == 0 ? "Auto" : $"{mbps} Mbps";
   public static string ScaleName(int percent) => percent == 0 ? "Like this PC" : $"{percent}%";
 
   /// <summary>Position of a value, or of the usual one when it is not in the list.</summary>
@@ -21,7 +21,9 @@ public sealed record Settings {
   public const int MinScrollSpeed = 25, MaxScrollSpeed = 300;
 
   /// <summary>Highest video bitrate for hosts without one of their own.</summary>
-  public int LimitMbps { get; init; } = 50;
+  public int LimitMbps { get; init; }
+  /// <summary>Whether to show the host's own monitor instead of a virtual display.</summary>
+  public bool Mirror { get; init; }
   /// <summary>Scaling of windows on a virtual screen in percent, or 0 for that of this PC.</summary>
   public int Scale { get; init; }
   /// <summary>Whether streams start in fullscreen.</summary>

@@ -232,11 +232,17 @@ const fill = (place, values) => place.querySelectorAll("[name]").forEach((field)
 });
 const valueOf = (field) => (field.type === "checkbox" ? field.checked : Number(field.value));
 
+function showDisplay(lock) {
+  get("virtual").textContent = settings.mirror ? "The computer's monitors stay on while you watch, so anyone in the room can see what you do."
+    : `The computer's own screens are off while you watch. When you disconnect, ${lock ? "the computer locks and they come back on" : "they come back on, unlocked"}.`;
+  get("scaling").querySelector("select").disabled = !!settings.mirror;
+}
+
 function showHostSettings({ host, virtual, settings: now }) {
   get("virtual").hidden = !virtual;
-  get("virtual").textContent = `The computer's own screens are off while you watch. When you disconnect, ${now.lock ? "the computer locks and they come back on" : "they come back on, unlocked"}.`;
+  showDisplay(now.lock);
   document.querySelectorAll("[data-virtual]").forEach((row) => (row.hidden = !virtual));
-  for (const name of [get("host-title"), ...get("host-settings").querySelectorAll("bdi")]) name.textContent = host;
+  for (const name of [get("host-title"), ...get("choices").querySelectorAll("bdi")]) name.textContent = host;
   if (saving) return;
   if (get("host-settings").disabled) get("settings-problem").textContent = "";
   get("host-settings").disabled = false;
@@ -245,7 +251,10 @@ function showHostSettings({ host, virtual, settings: now }) {
 }
 
 fill(get("device-settings"), settings);
-get("device-settings").onchange = ({ target }) => set(target.name, valueOf(target));
+get("device-settings").onchange = ({ target }) => {
+  set(target.name, valueOf(target));
+  showDisplay(hostSettings?.lock);
+};
 get("host-settings").onchange = ({ target }) => {
   const wanted = (hostSettings = { ...hostSettings, [target.name]: valueOf(target) });
   saving++;

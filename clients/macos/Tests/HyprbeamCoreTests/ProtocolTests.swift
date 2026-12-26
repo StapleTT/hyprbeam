@@ -35,6 +35,8 @@ final class ProtocolTests: XCTestCase {
     XCTAssertEqual(request.hello(secret: "secret", again: false), "secret\nopen abc\nlimit 20\nscreen 2940 1838 2.0 120\n")
     XCTAssertTrue(request.hello(secret: "secret", again: true).hasPrefix("secret\nreturn abc\n"))
     XCTAssertEqual(StreamRequest(visit: "", points: CGSize(width: 10, height: 5), backingScale: 1, scale: 1.75, hertz: 60, limitMbps: 5).screen, "screen 10 5 1.75 60")
+    let other = StreamRequest(visit: "abc", points: CGSize(width: 10, height: 5), backingScale: 1, hertz: 60, limitMbps: 0, mirror: true)
+    XCTAssertEqual(other.hello(secret: "secret", again: false), "secret\nopen abc\nlimit auto\nscreen 10 5 1.0 60 mirror\n")
   }
 
   func testReadsMessages() throws {
