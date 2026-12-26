@@ -81,6 +81,7 @@ final class StreamController: NSObject, NSWindowDelegate {
         #endif
       }
     }
+    connection.onMouseHeld = { [weak self] held in DispatchQueue.main.async { self?.input?.isWanted = held } }
     if settings.clipboard { connection.onClipboard = { [weak self] text in DispatchQueue.main.async { self?.clipboard.receive(text) } } }
 
     Self.log.notice("asking for \(self.request.screen, privacy: .public)")
@@ -108,6 +109,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     guard !finished, opened else { return }
     reconnecting = true
     input?.release()  // the host let go of everything too
+    input?.isWanted = false  // it says so again
     showInputState()
   }
 

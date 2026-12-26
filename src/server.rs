@@ -13,6 +13,8 @@
 //! something at least every second, such as `hold`, or the host releases it. The host says `bye REASON` before it ends a stream.
 //! Both say `clipboard TEXT` with the text of `clipboard::escape`, the host when something was copied there and the browser
 //! before a paste. Without text, something was copied that is not passed on.
+//! `mouse held` from the host means that an app there holds the pointer, as 3D games do. The browser then sends
+//! `push RIGHT DOWN` instead of `move`, which is how far the mouse went, until the host says `mouse free`.
 //! `leave` is the last line when somebody disconnects, so that the host gives the screens back at once.
 //!
 //! Each video frame comes on its own unidirectional stream: a 28-byte little-endian header (sequence u32, flags u32 with
@@ -442,10 +444,15 @@ async fn answer(
                 }
             }
         };
+        let is_movement = line.starts_with("move ") || line.starts_with("push ");
         match line.split_once(' ') {
             Some(("move", at)) => {
                 let (x, y) = pair(at)?;
                 input.move_to(x, y)?;
+            }
+            Some(("push", way)) => {
+                let (right, down) = pair(way)?;
+                input.push(right, down)?;
             }
             Some(("button", change)) => {
                 let (button, down) = pair::<u32>(change)?;
@@ -494,6 +501,9 @@ async fn answer(
             }
             None if line.is_empty() => return Ok(Ended::Left), // the browser closed the stream
             _ => anyhow::bail!("sent an unknown message"),
+        }
+        if is_movement && let Some(is_held) = input.holding()? {
+            reply.write_all(if is_held { b"mouse held\n" } else { b"mouse free\n" }).await?;
         }
     }
 }

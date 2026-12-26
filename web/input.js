@@ -30,7 +30,7 @@ const nameOf = (event) => (event.code === "AltRight" && event.key === "Alt" && !
 export const isShortcut = ({ ctrlKey, altKey, shiftKey, code }) => ctrlKey && altKey && shiftKey && ["KeyQ", "KeyF", "KeyS", "KeyR"].includes(code);
 
 // `stage` gets the events, and `picture` returns the element in it that shows the host's screen.
-// `clipboard` is told about pasted text. Returns what ends it.
+// `clipboard` is told about pasted text. Returns what ends it, and what is told whether an app on the host holds the pointer.
 export function sendInput(stage, picture, say, clipboard) {
   const keys = new Map(); // what each held key was sent as, by its own name
   const buttons = new Set();
@@ -54,7 +54,30 @@ export function sendInput(stage, picture, say, clipboard) {
     say("release");
   };
 
+  // An app that holds the pointer wants to know how far the mouse goes, not where it is. Then the browser holds it as well.
+  let isHeld = false;
+  let shortcutAt = -Infinity;
+  const isLocked = () => document.pointerLockElement === stage;
+  // Browsers only allow it shortly after a click or a key, so each of them tries again.
+  // ponytail: with the acceleration of this computer; ask for unadjustedMovement if somebody misses raw input
+  const lock = () => isHeld && !isLocked() && document.activeElement === stage && stage.requestPointerLock()?.catch(() => {});
+  const unlock = () => isLocked() && document.exitPointerLock();
+  const hold = (held) => {
+    isHeld = held;
+    held ? lock() : unlock();
+  };
+  const onLock = () => {
+    if (isLocked()) return isHeld || unlock(); // the app may have let go before the browser was done
+    if (!isHeld || !document.hasFocus() || document.activeElement !== stage) return;
+    // Escape gave the pointer back, and the browser may have kept it to itself. The game was meant to get it.
+    if (!keys.has("Escape") && performance.now() > shortcutAt + 1000) [1, 0].forEach((down) => say(`press ${KEYS.Escape} ${down}`));
+  };
+
   const move = (event) => {
+    if (isLocked()) {
+      if (event.type === "pointermove" && (event.movementX || event.movementY)) say(`push ${event.movementX} ${event.movementY}`);
+      return;
+    }
     const { width, height } = picture();
     const box = picture().getBoundingClientRect();
     const scale = Math.min(box.width / width, box.height / height); // the picture keeps its shape, see object-fit
@@ -72,7 +95,11 @@ export function sendInput(stage, picture, say, clipboard) {
 
   const type = (event, down) => {
     finishPaste();
-    if (down && isShortcut(event)) return release(); // dashboard.js does the rest
+    if (down && isShortcut(event)) {
+      shortcutAt = performance.now();
+      return release(); // dashboard.js does the rest
+    }
+    if (down) lock();
     const key = keys.get(event.code) ?? KEYS[nameOf(event)];
     if (key === undefined) return;
     const paste = down && pastes(event);
@@ -88,10 +115,11 @@ export function sendInput(stage, picture, say, clipboard) {
   const on = (type, act, options) => stage.addEventListener(type, act, { ...options, signal: attached.signal });
   // Pointer events only tell about the first button of several, so buttons come from the mouse events.
   on("pointermove", move);
-  on("pointerdown", (event) => stage.setPointerCapture(event.pointerId)); // to follow a drag out of the window
+  on("pointerdown", (event) => isLocked() || stage.setPointerCapture(event.pointerId)); // to follow a drag out of the window
   on("mousedown", (event) => {
     event.preventDefault();
     stage.focus();
+    lock();
     press(event, true);
   });
   on("mouseup", (event) => {
@@ -114,7 +142,8 @@ export function sendInput(stage, picture, say, clipboard) {
     finishPaste();
   };
   document.addEventListener("paste", onPaste, attached);
-  on("blur", release);
+  document.addEventListener("pointerlockchange", onLock, attached);
+  on("blur", () => (release(), unlock()));
   addEventListener("blur", release, attached);
   document.addEventListener("visibilitychange", release, attached);
 
@@ -125,11 +154,13 @@ export function sendInput(stage, picture, say, clipboard) {
   // The host lets go of everything when it hears nothing for a second.
   const timer = setInterval(() => (keys.size || buttons.size) && say("hold"), 300);
   stage.focus();
-  return () => {
+  const stop = () => {
     clearInterval(timer);
     clearTimeout(waiting);
     attached.abort();
+    unlock();
   };
+  return { stop, hold };
 }
 
 export async function toggleFullscreen() {

@@ -395,7 +395,7 @@ impl Cursors {
 }
 
 /// Where the pointer is among all outputs, from Hyprland's own socket. The position that the capture tells may be an old one.
-fn pointer() -> Option<(i32, i32)> {
+pub fn pointer() -> Option<(i32, i32)> {
     let folder = Path::new(&var_os("XDG_RUNTIME_DIR")?)
         .join("hypr")
         .join(var_os("HYPRLAND_INSTANCE_SIGNATURE")?);

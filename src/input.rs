@@ -1,6 +1,7 @@
 //! Mouse and keyboard of a viewer, as virtual devices of the compositor.
 //!
 //! Keys are physical keys, numbered as in linux/input-event-codes.h. The host's own keymap gives them their meaning.
+use crate::cursor;
 use anyhow::{Context, Result, ensure};
 use rustix::fs::{MemfdFlags, memfd_create};
 use std::collections::BTreeSet;
@@ -8,6 +9,7 @@ use std::fs::File;
 use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::Command;
+use std::time::{Duration, Instant};
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat};
@@ -25,6 +27,12 @@ pub const EXTENT: u32 = 65535;
 const KEYS: std::ops::RangeInclusive<u32> = 1..=248;
 /// From BTN_LEFT to BTN_TASK.
 const BUTTONS: std::ops::RangeInclusive<u32> = 0x110..=0x117;
+/// No mouse moves further at once.
+const LONGEST: f64 = 10000.0;
+/// Between two looks at whether an app holds the pointer.
+const LOOK: Duration = Duration::from_millis(50);
+/// A pointer that stays where it is although it was sent this far away is held. Shorter ways could be less than a pixel.
+const FAR: u32 = EXTENT / 200;
 /// How far one notch of a mouse wheel scrolls.
 const NOTCH: f64 = 15.0;
 
@@ -53,6 +61,13 @@ pub struct Input {
     keyboard: ZwpVirtualKeyboardV1,
     keys: BTreeSet<u32>,
     buttons: BTreeSet<u32>,
+    /// Where the pointer was sent last.
+    place: (u32, u32),
+    /// An app holds the pointer, as 3D games do to turn the view with it. It stays where it is then.
+    is_held: bool,
+    /// When that was looked at, where the pointer had been sent, and where it was.
+    looked: Instant,
+    seen: ((u32, u32), Option<(i32, i32)>),
 }
 
 /// Milliseconds with no particular start, as Wayland wants for input.
@@ -126,13 +141,65 @@ impl Input {
             keyboard,
             keys: BTreeSet::new(),
             buttons: BTreeSet::new(),
+            place: (0, 0),
+            is_held: false,
+            looked: Instant::now(),
+            seen: ((0, 0), None),
         })
     }
 
     pub fn move_to(&mut self, x: u32, y: u32) -> Result<()> {
-        self.pointer.motion_absolute(time(), x.min(EXTENT), y.min(EXTENT), EXTENT, EXTENT);
+        self.place = (x.min(EXTENT), y.min(EXTENT));
+        self.send_to(self.place)
+    }
+
+    fn send_to(&mut self, (x, y): (u32, u32)) -> Result<()> {
+        self.pointer.motion_absolute(time(), x, y, EXTENT, EXTENT);
         self.pointer.frame();
         self.flush()
+    }
+
+    /// Move the pointer by this many units of the desktop. Only this reaches an app that holds it.
+    pub fn push(&mut self, right: f64, down: f64) -> Result<()> {
+        ensure!(right.abs() <= LONGEST && down.abs() <= LONGEST, "sent a wrong movement"); // also refuses NaN
+        self.pointer.motion(time(), right, down);
+        self.pointer.frame();
+        self.flush()
+    }
+
+    /// Whether an app holds the pointer, if that has changed. Hyprland (0.57 at least) tells nobody about it. But the pointer
+    /// then ignores where it is sent, while it may still follow a push: Xwayland moves it along. Call it after each movement.
+    pub fn holding(&mut self) -> Result<Option<bool>> {
+        if self.looked.elapsed() < LOOK {
+            return Ok(None);
+        }
+        let is_held = if self.is_held {
+            // Two places that are no corner or edge, which may be hot. A pointer that comes back to the first one is free. One that
+            // is held may be somewhere else for once, after a push.
+            let places = [EXTENT / 3, EXTENT * 2 / 3].map(|x| (x, EXTENT / 2));
+            let mut look_at = |place| self.send_to(place).and_then(|()| self.pointer_is_at());
+            let first = look_at(places[0])?;
+            let is_free = look_at(places[1])? != first && look_at(places[0])? == first;
+            if is_free {
+                self.send_to(self.place)?; // where the viewer goes on
+            }
+            !is_free
+        } else {
+            let (from, at) = self.seen;
+            if self.place.0.abs_diff(from.0).max(self.place.1.abs_diff(from.1)) < FAR {
+                return Ok(None);
+            }
+            self.seen = (self.place, self.pointer_is_at()?); // sending it there again would leave a held one there
+            at.is_some() && self.seen.1 == at
+        };
+        self.looked = Instant::now();
+        Ok((std::mem::replace(&mut self.is_held, is_held) != is_held).then_some(is_held))
+    }
+
+    /// Where the pointer is now that everything sent has arrived.
+    fn pointer_is_at(&mut self) -> Result<Option<(i32, i32)>> {
+        self.queue.roundtrip(&mut self.state)?;
+        Ok(cursor::pointer())
     }
 
     pub fn button(&mut self, button: u32, down: bool) -> Result<()> {

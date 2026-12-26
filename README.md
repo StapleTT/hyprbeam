@@ -140,11 +140,17 @@ They go to the host while the page has the focus; a thin border around the pictu
 - The shortcuts are those of the apps: Ctrl+Alt+Shift (on a Mac Control-Option-Shift) with Q disconnects, F toggles full screen, S
   shows or hides the statistics, and R stops sending keys or starts it again, as a click on the picture does. The page shows them for
   5 seconds at the start, and while keys do not go to the host. Phones and tablets have buttons for the first two instead.
+- When an app on the host holds the pointer, as 3D games do, the page holds the mouse as well and sends how far it moves. That starts
+  and ends by itself. Browsers want a click or a key first, and show for a moment how to get the mouse back. Escape does that in
+  some of them, and still reaches the game; the next click holds the mouse again.
 - Everything held is released when the page loses the focus, or the host hears nothing from it for a second.
 - If the host has no keyboard, `xkbcli` (libxkbcommon) makes the keymap from Hyprland's settings.
 
 From a key press to a picture with the app's answer: 16 ms in Brave on the same computer, 28 ms in Firefox on a laptop on
 Wi-Fi (median; 1280x720).
+
+Hyprland tells nobody that an app holds the pointer. But then the pointer ignores where it is sent, so `src/input.rs` looks 20
+times per second whether it does, while the mouse moves.
 
 ## Cursor
 
@@ -261,7 +267,7 @@ Lessons:
 - No fallback for networks that block UDP, or browsers without WebTransport.
 - On a link that is constantly full, sound has short dropouts. Microphones are not passed on.
 - Not tried yet: Safari, a busy picture on real Wi-Fi, and renewing the stream certificate after 6 days.
-- No relative mouse movement, which most 3D games need.
+- A game gets the movements of the mouse with the acceleration of the viewer's computer, except from the Windows app.
 - A cursor theme in Hyprland's own format (hyprcursor) is not read, so the viewer sees an arrow.
 - The keymap is read when a viewer connects; switching the layout later counts from the next connection on.
 
@@ -271,6 +277,7 @@ Lessons:
     spike/network.sh "delay 40ms loss 0.5%" spike/stream.sh 6  # the same over a simulated network
     ADDRESS=192.168.1.10 PORT=48100 CHECK=0 spike/firefox.sh me@laptop spike/stream.sh 8   # Firefox on a Windows computer
     spike/hidden.sh spike/input.mjs                            # mouse, keyboard and clipboard, in a second Hyprland
+    spike/hidden.sh spike/game.mjs                             # a game that holds the mouse; DRIVER=x11 for one under Xwayland
     spike/hidden.sh spike/screen.mjs follow                    # the virtual screen: sizes and cursors
     spike/hidden.sh spike/screen.mjs restore                   # the same: leaving, crashes and locking
     spike/hidden.sh spike/screen.mjs drop                      # connecting again: short interruptions, another browser

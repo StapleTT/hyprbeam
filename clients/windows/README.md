@@ -54,6 +54,9 @@ Windows keeps Ctrl+Alt+Del and Win+L for itself.
 - Ctrl+Alt+Shift+S shows or hides the statistics.
 - Ctrl+Alt+Shift+Q disconnects and returns to the home page.
 
+When an app on the host holds the pointer, as 3D games do, the PC's pointer disappears and the app gets how far the mouse
+moves, without Windows' acceleration. That starts and ends by itself; Ctrl+Alt+Shift+R gets the mouse back at any time.
+
 Windows' own cursors are the only ones shown, and change with the one the host would show.
 
 A virtual screen on the host follows the size of the window. When the connection drops, the last picture stays up while
@@ -68,7 +71,7 @@ needs it.
 Copied text goes both ways, up to 1 MB. Text copied on the PC is sent when the stream window comes to the front. Entries
 that a password manager marks as private stay on the PC.
 
-Not there yet: HEVC, AV1, HDR, gamepads, and relative mouse movement for games.
+Not there yet: HEVC, AV1, HDR, and gamepads.
 
 ## Development
 

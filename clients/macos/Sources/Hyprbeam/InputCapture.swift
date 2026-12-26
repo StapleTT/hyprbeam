@@ -14,7 +14,17 @@ final class InputCapture {
     case statistics = 1  // S
   }
 
-  private(set) var capturing = false { didSet { if capturing != oldValue { onChange() } } }
+  private(set) var capturing = false {
+    didSet {
+      guard capturing != oldValue else { return }
+      holdPointer()
+      onChange()
+    }
+  }
+  /// An app on the host holds the pointer, as 3D games do. It wants to know how far the mouse goes, not where it is.
+  var isWanted = false { didSet { holdPointer() } }
+  /// The Mac's pointer is out of sight and stays where it is meanwhile.
+  private(set) var isPointerHeld = false
   /// True when system shortcuts reach the host as well.
   var hasSystemKeys: Bool { tap != nil }
 
@@ -54,6 +64,14 @@ final class InputCapture {
   }
 
   func start() { capturing = true }
+
+  private func holdPointer() {
+    let holds = isWanted && capturing
+    guard holds != isPointerHeld else { return }
+    isPointerHeld = holds
+    CGAssociateMouseAndMouseCursorPosition(holds ? 0 : 1)
+    if holds { NSCursor.hide() } else { NSCursor.unhide() }
+  }
 
   /// Give the keyboard back to the Mac and let go of everything held on the host.
   func release() {

@@ -9,6 +9,7 @@ final class InputTests: XCTestCase {
     XCTAssertEqual(InputMessage.key(125, down: false), "press 125 0")
     XCTAssertEqual(InputMessage.scroll(right: -0.125, down: 1000), "scroll -0.125 100.0")
     XCTAssertEqual(InputMessage.scroll(right: -0.0001, down: 0.0004), "scroll 0.0 0.0")
+    XCTAssertEqual(InputMessage.push(right: -3, down: 120.5), "push -3.0 120.5")
   }
 
   func testEveryUsualKeyHasACodeOfItsOwn() {

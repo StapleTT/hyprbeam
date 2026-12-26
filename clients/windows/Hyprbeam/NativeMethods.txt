@@ -8,6 +8,7 @@ CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 CRYPTPROTECT_UI_FORBIDDEN
 CW_USEDEFAULT
 CallNextHookEx
+ClipCursor
 CloseClipboard
 CreateCompatibleBitmap
 CreateCompatibleDC
@@ -41,6 +42,7 @@ GetMessage
 GetModuleHandle
 GetMonitorInfo
 GetProcessWindowStation
+GetRawInputData
 GetStockObject
 GetUserObjectInformation
 GetWindowDC
@@ -83,8 +85,10 @@ PostMessage
 PostQuitMessage
 PrintWindow
 QueryUnbiasedInterruptTime
+RAWINPUT
 RegisterClassEx
 RegisterClipboardFormat
+RegisterRawInputDevices
 ReleaseCapture
 ReleaseDC
 RemoveClipboardFormatListener

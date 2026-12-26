@@ -427,7 +427,7 @@ async function watch(transport, hello, accepted) {
   const timers = [setInterval(ping, 1000), setInterval(() => showStats(player, sound, clock), 500)];
 
   const clipboard = (hooks.clipboard = new Clipboard(say, settings.clipboard));
-  const stopInput = sendInput(stage, () => screen, say, clipboard);
+  const input = sendInput(stage, () => screen, say, clipboard);
 
   let reason = "";
   const listen = async () => {
@@ -446,6 +446,7 @@ async function watch(transport, hello, accepted) {
           isSilent = false;
           accepted();
         } else if (kind === "clipboard") clipboard.fromHost(rest.length ? line.slice(kind.length + 1) : null);
+        else if (kind === "mouse") input.hold(rest[0] === "held");
         else if (kind === "bye") {
           reason = rest.join(" ");
           end();
@@ -465,7 +466,7 @@ async function watch(transport, hello, accepted) {
     throw reason ? new Refused(`The host ended the stream: ${reason}.`) : new Error("The connection to the host was lost.");
   } finally {
     timers.forEach(clearInterval);
-    stopInput();
+    input.stop();
     stopFollowing();
     clipboard.stop.abort();
     player.stop();

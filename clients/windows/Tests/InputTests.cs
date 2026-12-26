@@ -22,6 +22,7 @@ public class InputTests {
     Assert.AreEqual("button 273 1", InputMessage.Button(3, true));
     Assert.AreEqual("press 125 0", InputMessage.Key(125, false));
     Assert.AreEqual("scroll -0.125 100", InputMessage.Scroll(-0.125, 1000));
+    Assert.AreEqual("push -3 120", InputMessage.Push(-3, 120));
   }
 
   [TestMethod]

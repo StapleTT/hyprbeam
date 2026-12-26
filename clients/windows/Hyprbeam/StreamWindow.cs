@@ -4,6 +4,7 @@ using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.System.Power;
 using Windows.Win32.UI.Accessibility;
+using Windows.Win32.UI.Input;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.WindowsAndMessaging;
 using Hyprbeam.Core;
@@ -46,6 +47,7 @@ internal sealed unsafe class StreamWindow {
   private HHOOK hook;
   private readonly bool keepAwake;
   private bool focused, reconnecting;
+  private bool wanted, held;  // an app on the host holds the pointer, and so does this window
   private (int X, int Y) mouse;
   private volatile string cursorState = "default";
   private HCURSOR cursor;
@@ -56,7 +58,7 @@ internal sealed unsafe class StreamWindow {
     keepAwake = settings.KeepAwake;
     keyHook = OnKey;
     desktopSwitched = (_, _, _, _, _, _, _) => input!.Interrupted();
-    input = new(message => Input?.Invoke(message), Run, ShowInputState) { ScrollSpeed = settings.ScrollSpeed / 100.0 };
+    input = new(message => Input?.Invoke(message), Run, () => { HoldPointer(); ShowInputState(); }) { ScrollSpeed = settings.ScrollSpeed / 100.0 };
     var opened = new ManualResetEventSlim();
     thread = new(() => Run(opened)) { Name = "stream window", IsBackground = true };
     thread.SetApartmentState(ApartmentState.STA);
@@ -126,6 +128,34 @@ internal sealed unsafe class StreamWindow {
     PInvoke.PostMessage(Handle, PInvoke.WM_APP + 2, 0, 0);
   }
 
+  /// <summary>An app on the host takes hold of the pointer, as 3D games do, or lets go of it. It wants to know how far the mouse goes, not where it is.</summary>
+  public void SetWanted(bool on) => PInvoke.PostMessage(Handle, PInvoke.WM_APP + 4, on ? 1u : 0u, 0);
+
+  private void HoldPointer() {
+    var on = wanted && input.Capturing;
+    if (held == on) return;
+    held = on;
+#if TESTING
+    Log.Write($"pointer {(on ? "held" : "free")}");
+#endif
+    var mouse = new RAWINPUTDEVICE { usUsagePage = 1, usUsage = 2, dwFlags = on ? 0 : RAWINPUTDEVICE_FLAGS.RIDEV_REMOVE, hwndTarget = on ? Handle : HWND.Null };
+    if (!PInvoke.RegisterRawInputDevices([mouse], (uint)sizeof(RAWINPUTDEVICE))) Log.Write($"no raw mouse: error {Marshal.GetLastWin32Error()}");
+    PInvoke.GetCursorPos(out var at);
+    var here = new RECT(at.X, at.Y, at.X + 1, at.Y + 1);  // it stays where it is, out of sight
+    PInvoke.ClipCursor(on ? &here : null);
+    PInvoke.SetCursor(on ? HCURSOR.Null : cursor);
+  }
+
+  private void PushMouse(LPARAM l) {
+    RAWINPUT raw;
+    var size = (uint)sizeof(RAWINPUT);
+    if (PInvoke.GetRawInputData((HRAWINPUT)l.Value, RAW_INPUT_DATA_COMMAND_FLAGS.RID_INPUT, &raw, &size, (uint)sizeof(RAWINPUTHEADER)) == uint.MaxValue) return;
+    ref var mouse = ref raw.data.mouse;
+    // ponytail: remote desktops and virtual machines tell places instead of ways, which do not turn a game's view here
+    if (raw.header.dwType != 0 || (mouse.usFlags & MOUSE_STATE.MOUSE_MOVE_ABSOLUTE) != 0 || mouse is { lLastX: 0, lLastY: 0 }) return;
+    Input?.Invoke(InputMessage.Push(mouse.lLastX, mouse.lLastY));
+  }
+
   private void Run(Shortcut shortcut) {
     if (shortcut == Shortcut.Disconnect) Closed?.Invoke();
     // Moving the window takes longer than a keyboard hook may.
@@ -172,6 +202,7 @@ internal sealed unsafe class StreamWindow {
 
   private void Reconnecting(bool on) {
     reconnecting = on;
+    if (on) wanted = false;  // the host says so again
     input.Release();  // the host let go of everything, and what was pressed meanwhile never reached it
     mouse = (-1, -1);
     if (!on && focused) StartInput();
@@ -204,7 +235,7 @@ internal sealed unsafe class StreamWindow {
   }
 
   private void Press(int button, bool down, LPARAM l) {
-    MoveMouse(Point(l));  // the click must land where the pointer is
+    if (!held) MoveMouse(Point(l));  // the click must land where the pointer is
     if (input.Button(button, down)) PInvoke.SetCapture(Handle); else PInvoke.ReleaseCapture();
   }
 
@@ -278,10 +309,10 @@ internal sealed unsafe class StreamWindow {
         return default;
       case PInvoke.WM_APP + 2:
         cursor = Cursors.For(cursorState);
-        if (PInvoke.GetCursorPos(out var at) && PInvoke.WindowFromPoint(at) == window && PInvoke.SendMessage(window, PInvoke.WM_NCHITTEST, 0, at.Y << 16 | at.X & 0xFFFF) == PInvoke.HTCLIENT) PInvoke.SetCursor(cursor);
+        if (PInvoke.GetCursorPos(out var at) && PInvoke.WindowFromPoint(at) == window && PInvoke.SendMessage(window, PInvoke.WM_NCHITTEST, 0, at.Y << 16 | at.X & 0xFFFF) == PInvoke.HTCLIENT) PInvoke.SetCursor(held ? HCURSOR.Null : cursor);
         return default;
       case PInvoke.WM_SETCURSOR when (l & 0xFFFF) == PInvoke.HTCLIENT:
-        PInvoke.SetCursor(cursor);
+        PInvoke.SetCursor(held ? HCURSOR.Null : cursor);
         return new(1);
       case PInvoke.WM_SETFOCUS:
         SetFocused(true);
@@ -290,7 +321,14 @@ internal sealed unsafe class StreamWindow {
         SetFocused(false);
         return default;
       case PInvoke.WM_MOUSEMOVE:
-        if (focused) MoveMouse(Point(l));
+        if (focused && !held) MoveMouse(Point(l));
+        return default;
+      case PInvoke.WM_INPUT:
+        if (held) PushMouse(l);
+        return PInvoke.DefWindowProc(window, message, w, l);
+      case PInvoke.WM_APP + 4:
+        wanted = w != 0;
+        HoldPointer();
         return default;
       case PInvoke.WM_LBUTTONDOWN or PInvoke.WM_LBUTTONUP:
         Press(1, message == PInvoke.WM_LBUTTONDOWN, l);

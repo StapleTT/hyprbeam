@@ -17,10 +17,12 @@ public enum InputMessage {
   public static func key(_ code: Int, down: Bool) -> String { "press \(code) \(down ? 1 : 0)" }
 
   /// Scrolling in notches of a wheel.
-  public static func scroll(right: Double, down: Double) -> String {
-    func short(_ value: Double) -> Double { (max(-100, min(100, value)) * 1000).rounded() / 1000 + 0 }  // no "-0.0"
-    return "scroll \(short(right)) \(short(down))"
-  }
+  public static func scroll(right: Double, down: Double) -> String { "scroll \(short(right, 100)) \(short(down, 100))" }
+
+  /// How far the mouse went in points, for an app that holds the pointer.
+  public static func push(right: Double, down: Double) -> String { "push \(short(right, 10000)) \(short(down, 10000))" }
+
+  private static func short(_ value: Double, _ most: Double) -> Double { (max(-most, min(most, value)) * 1000).rounded() / 1000 + 0 }  // no "-0.0"
 
   /// Host position for a point in the view, with the origin at the top left. Points beside the picture move to its edge.
   public static func mouse(at point: CGPoint, picture: CGSize, in area: CGSize) -> String? {

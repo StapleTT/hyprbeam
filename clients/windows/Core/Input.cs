@@ -15,6 +15,8 @@ public static class InputMessage {
   /// <summary>Scrolling in notches of a wheel.</summary>
   public static string Scroll(double right, double down) =>
     string.Create(CultureInfo.InvariantCulture, $"scroll {Math.Round(Math.Clamp(right, -100, 100), 3)} {Math.Round(Math.Clamp(down, -100, 100), 3)}");
+  /// <summary>How far the mouse went, for an app that holds the pointer.</summary>
+  public static string Push(int right, int down) => $"push {right} {down}";
   /// <summary>Something is still held. Without a word for a second, the host lets go of everything.</summary>
   public const string Hold = "hold";
   /// <summary>Let go of everything.</summary>

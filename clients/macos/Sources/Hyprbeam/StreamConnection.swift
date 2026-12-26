@@ -28,6 +28,8 @@ final class StreamConnection {
   /// An Opus packet, in the right order.
   var onSound: (Data) -> Void = { _ in }
   var onClipboard: (String) -> Void = { _ in }
+  /// An app on the host takes hold of the pointer, or lets go of it.
+  var onMouseHeld: (Bool) -> Void = { _ in }
   /// The host's cursor changed to a state named as in CSS.
   var onCursor: (String) -> Void = { _ in }
   var onEnded: (StreamFailure) -> Void = { _ in }
@@ -159,6 +161,8 @@ final class StreamConnection {
       begin(asking, transport)
     case "clipboard":
       onClipboard(ClipboardText.unescape(rest))
+    case "mouse":
+      onMouseHeld(rest == "held")
     case "bye":
       if rest.hasPrefix("this device is not paired") { return end(.unpaired) }
       end(.message(rest.prefix(1).uppercased() + rest.dropFirst() + "."))

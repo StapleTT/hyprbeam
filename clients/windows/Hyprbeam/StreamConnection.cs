@@ -45,6 +45,8 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
   public event Action<string>? Cursor;
   /// <summary>The host copied text.</summary>
   public event Action<string>? Copied;
+  /// <summary>An app on the host takes hold of the pointer, or lets go of it.</summary>
+  public event Action<bool>? MouseHeld;
 
   /// <summary>Clock of the host.</summary>
   public ClockSync Clock { get; } = new();
@@ -187,6 +189,9 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
           break;
         case "clipboard" when rest != null:
           Copied?.Invoke(ClipboardText.Unescape(rest));
+          break;
+        case "mouse":
+          MouseHeld?.Invoke(rest == "held");
           break;
         case "bye":
           var reason = rest ?? "no reason given";

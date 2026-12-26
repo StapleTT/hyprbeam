@@ -128,9 +128,11 @@ try {
     addEventListener("keydown", (e) => { if (e.code === "KeyZ" && !e.repeat) document.body.style.background = (dark = !dark) ? "#000" : "#fff"; });
     dark = false;
     addEventListener("paste", (e) => log.push(["paste", e.clipboardData.getData("text")]));
+    addEventListener("keydown", (e) => { if (e.code === "KeyG") document.body.requestPointerLock(); if (e.code === "KeyH") document.exitPointerLock(); });
+    addEventListener("mousemove", (e) => { if (document.pointerLockElement) turned = [turned[0] + e.movementX, turned[1] + e.movementY]; });
     addEventListener("contextmenu", (e) => e.preventDefault());
     addEventListener("wheel", (e) => { e.preventDefault(); wheel = [wheel[0] + e.deltaX, wheel[1] + e.deltaY]; }, { passive: false });
-    at = null; wheel = [0, 0]; repeats = 0;
+    at = null; turned = [0, 0]; wheel = [0, 0]; repeats = 0;
   </script>`);
   const app = await brave("app", ["--ozone-platform=wayland", "--start-fullscreen"], "file://" + join(profile, "app.html"));
   const host = spawn(hyprbeam, ["serve", output, `${process.env.ADDRESS ?? "127.0.0.1"}:48122`], { stdio: ["ignore", "pipe", "pipe"] });
@@ -282,6 +284,46 @@ try {
   }
   check("one disconnects", [await shortcut("KeyQ"), /: disconnected/.test(said), await viewer.evaluate(`document.getElementById("player").inert`)], [[], true, true]);
   await viewer.evaluate(`void document.getElementById("start").click()`); await wait(2500);
+
+  // The app holds the pointer, as games do.
+  const locked = () => Promise.all([app, viewer].map((b) => b.evaluate("!!document.pointerLockElement")));
+  const circle = async (steps) => { for (let i = 0; i < steps; i++) { await mouse("mouseMoved", ...on(640 + 200 * Math.sin(i / 5), 360 + 200 * Math.cos(i / 5))); await wait(16); } };
+  await mouse("mousePressed", ...on(640, 360), { button: "left", buttons: 1, clickCount: 1 });
+  await mouse("mouseReleased", ...on(640, 360), { button: "left", clickCount: 1 });
+  await circle(20);
+  check("nobody holds the pointer at first", await locked(), [false, false]);
+  await tap("KeyG", "g"); await wait(200);
+  check("the app takes it", await locked(), [true, false]);
+  const since = Date.now();
+  while (!(await locked())[1] && Date.now() < since + 3000) await circle(3);
+  console.log(`       the viewer follows after ${Date.now() - since} ms`);
+  check("so the viewer holds it too", await locked(), [true, true]);
+  await wait(200); await app.evaluate("void (turned = [0, 0])");
+  await viewer.evaluate(`(() => { const s = document.getElementById("stage");
+    for (let i = 0; i < 100; i++) s.dispatchEvent(new PointerEvent("pointermove", { movementX: 30, movementY: -20 })); })()`);
+  await wait(300);
+  const turned = await app.evaluate("turned");
+  console.log("       100 times 30 to the right and 20 up turn the app by", JSON.stringify(turned));
+  check("it gets movements further than the screen", turned[0] > 2500 && turned[1] < -1600, true);
+  await take();
+  await mouse("mousePressed", ...on(640, 360), { button: "left", buttons: 1, clickCount: 1 });
+  await mouse("mouseReleased", ...on(640, 360), { button: "left", clickCount: 1 });
+  check("and clicks", (await take()).map((l) => l[0]), ["mousedown", "mouseup"]);
+  await viewer.evaluate("document.exitPointerLock()"); // what Escape does in a browser that keeps it
+  await wait(300);
+  check("Escape that the browser took still arrives, so the app lets go as well", await locked(), [false, false]);
+  await wait(1500); await tap("KeyG", "g"); await wait(200);
+  check("the next key holds it again", await locked(), [true, true]);
+  await tap("KeyH", "h"); await wait(100);
+  const freed = Date.now(); // it circles, as nobody sees that the pointer is at an edge
+  await viewer.evaluate(`(async () => { const s = document.getElementById("stage");
+    for (let i = 0; i < 90 && document.pointerLockElement; i++) {
+      s.dispatchEvent(new PointerEvent("pointermove", { movementX: Math.round(12 * Math.cos(i / 6)), movementY: Math.round(12 * Math.sin(i / 6)) }));
+      await new Promise((r) => setTimeout(r, 16));
+    } })()`);
+  console.log(`       after ${Date.now() - freed} ms of moving`);
+  check("both let go", await locked(), [false, false]);
+  await take();
 
   await key("rawKeyDown", "KeyL", "l"); await take();
   await viewer.call("Page.navigate", { url: "about:blank" });

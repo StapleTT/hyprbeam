@@ -253,6 +253,11 @@ final class StreamView: NSView {
   override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
 
   private func move(_ event: NSEvent) {
+    if input?.isPointerHeld == true {
+      // ponytail: with the Mac's acceleration; CGEvent has fields without it if somebody misses them
+      if event.deltaX != 0 || event.deltaY != 0 { onMouse(InputMessage.push(right: event.deltaX, down: event.deltaY)) }
+      return
+    }
     let point = convert(event.locationInWindow, from: nil)
     let scale = metalLayer.contentsScale
     let fromTop = CGPoint(x: point.x * scale, y: (bounds.height - point.y) * scale)
@@ -261,7 +266,7 @@ final class StreamView: NSView {
   }
 
   private func press(_ button: Int, _ down: Bool, _ event: NSEvent) {
-    move(event)  // the click must land where the pointer is
+    if input?.isPointerHeld != true { move(event) }  // the click must land where the pointer is
     input?.button(button, down: down)
   }
 

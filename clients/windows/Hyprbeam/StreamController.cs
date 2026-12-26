@@ -43,6 +43,7 @@ internal sealed class StreamController {
     connection = new(address, fingerprint, token, request);
     connection.Started += OnStarted;
     connection.Dropped += () => window?.SetReconnecting(true);
+    connection.MouseHeld += held => window?.SetWanted(held);
     connection.Frame = OnFrame;
     connection.Sound += packet => audio?.Play(packet.Span);
     connection.Cursor += state => {

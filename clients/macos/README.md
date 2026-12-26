@@ -55,6 +55,9 @@ macOS keeps shortcuts such as Command-Tab and Command-Space for itself until you
 Settings > Privacy & Security > Accessibility. The permission belongs to the app's signature. Without `SIGN_ID`, each
 build has a new signature and needs the permission again.
 
+When an app on the host holds the pointer, as 3D games do, the Mac's pointer disappears and the app gets how far the mouse
+moves. That starts and ends by itself; Control-Option-Shift-R gets the mouse back at any time.
+
 The Mac's own cursors are the only ones shown, and change with the one the host would show.
 
 ## Sound and clipboard
@@ -66,7 +69,7 @@ Copied text goes both ways, up to 1 MB. Text copied on the Mac is sent when the 
 that a password manager marks as concealed stay on the Mac. macOS may ask whether hyprbeam may paste from other apps;
 allow it under System Settings > Privacy & Security to stop the question.
 
-Not there yet: HEVC, AV1, HDR, gamepads, and relative mouse movement for games.
+Not there yet: HEVC, AV1, HDR, and gamepads.
 
 ## Development
 
