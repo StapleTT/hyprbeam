@@ -37,6 +37,7 @@ use crate::settings::Store;
 use crate::sound::Sound;
 use crate::speakers;
 use crate::theme;
+use crate::tray;
 use anyhow::{Context, Result, ensure};
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
@@ -118,6 +119,11 @@ impl Host {
     /// The id of the device that shows the stream.
     pub fn watching(&self) -> Option<String> {
         self.watching.lock().unwrap().last().cloned()
+    }
+
+    /// Changes when somebody starts or stops watching.
+    pub fn viewers(&self) -> watch::Receiver<usize> {
+        self.viewers.subscribe()
     }
 
     pub fn is_virtual(&self) -> bool {
@@ -262,6 +268,12 @@ async fn serve(host: Arc<Host>, address: SocketAddr, identity: Identity, page_id
     // Hyprbeam's own apps look for this. Without Avahi, the address has to be entered there.
     let mut announcement = crate::helper(&["avahi-publish", "-s", &host.name, "_hyprbeam._tcp", &address.port().to_string()]);
     let _announced = (!address.ip().is_loopback()).then(|| announcement.stdout(Stdio::null()).stderr(Stdio::null()).spawn());
+    let own = if address.ip().is_unspecified() {
+        "localhost".to_owned()
+    } else {
+        address.ip().to_string()
+    };
+    tokio::spawn(tray::show(host.clone(), format!("https://{own}:{}/", address.port())));
     let page =
         axum_server::from_tcp_rustls(listener, tls)?.serve(dashboard::routes(host.clone()).into_make_service_with_connect_info::<SocketAddr>());
 

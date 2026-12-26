@@ -308,7 +308,7 @@ try {
     await connect("a picture again");
     host.kill("SIGTERM");
     await until("locked even if nothing listens to loginctl", 8000, isBack);
-    check("nothing went wrong on the host", /rror|panick|cannot|could not be/.test(host.said) && host.said.replace(/open \S+/, ""), false);
+    check("nothing went wrong on the host", /rror|panick|cannot|could not be/.test(host.said.replace(/no item in the bar.*/, "")) && host.said.replace(/open \S+/, ""), false);
   }
 } catch (error) {
   failed++;

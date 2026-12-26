@@ -17,6 +17,7 @@ mod sound;
 mod source;
 mod speakers;
 mod theme;
+mod tray;
 
 mod vkenc;
 

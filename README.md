@@ -37,6 +37,9 @@ It installs a copy to `~/.local/lib/hyprbeam`, so building does not change the o
 the systemd user service `hyprbeam`. It needs a Hyprland that starts `graphical-session.target`, as `start-hyprland` does. After a
 crash it starts again within 5 seconds. Stopping or updating it while somebody watches locks the computer, as when they leave.
 
+Its item in the bar says who is watching. A click opens the dashboard, and the menu can stop hyprbeam while nobody watches. It then
+starts again at the next login, or with `systemctl --user start hyprbeam`. This needs a bar that shows tray items.
+
 It starts when somebody logs in: before that, such as after a restart of the computer, nothing can be reached.
 
 ## Pairing
@@ -285,6 +288,7 @@ Lessons:
     spike/hidden.sh spike/pairing.mjs                          # pairing, the dashboard, and getting around them
     spike/hidden.sh spike/settings.mjs                         # the settings, and whether hyprbeam does what they say
     spike/hidden.sh spike/service.mjs                          # the service, and what happens when it is stopped or crashes
+    spike/hidden.sh spike/tray.mjs                             # the item in the bar, as Quickshell shows it
     spike/record.sh 90                                         # a real run, recording network, screens and connections
     OUTPUT=DP-3 cargo test -- --ignored --nocapture            # names the cursor of the real screen for 10 seconds
     STILL=1 CHECKER=sound.mjs spike/stream.sh 10               # sound, on an audio server without speakers
