@@ -1,6 +1,10 @@
 import HyprbeamCore
 import SwiftUI
 
+/// SwiftUI's property wrapper. Since the macOS 27 SDK, `@State` is a macro instead, which only Xcode can expand and its Command Line
+/// Tools cannot.
+typealias ViewState = SwiftUI.State
+
 /// Start page: the user's hosts, and the ones on the local network.
 struct HomeView: View {
   /// Why a stream did not start or ended by itself.
@@ -11,15 +15,15 @@ struct HomeView: View {
     let pairAgain: Bool
   }
 
-  @State private var store = HostStore()
-  @State private var stream: StreamController?
-  @State private var connecting: SavedHost.ID?
-  @State private var pairing: SavedHost?
-  @State private var adding = false
-  @State private var problem: Problem?
-  @State private var removing: SavedHost?
-  @State private var renaming: SavedHost?
-  @State private var newName = ""
+  @ViewState private var store = HostStore()
+  @ViewState private var stream: StreamController?
+  @ViewState private var connecting: SavedHost.ID?
+  @ViewState private var pairing: SavedHost?
+  @ViewState private var adding = false
+  @ViewState private var problem: Problem?
+  @ViewState private var removing: SavedHost?
+  @ViewState private var renaming: SavedHost?
+  @ViewState private var newName = ""
 
   var body: some View {
     ScrollView {
@@ -204,7 +208,7 @@ private struct HostCard: View {
 private struct AddHostView: View {
   let onAdd: (HostAddress) -> Void
   @Environment(\.dismiss) private var dismiss
-  @State private var text = ""
+  @ViewState private var text = ""
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -237,17 +241,17 @@ private struct PairView: View {
   let onPaired: (SavedHost) -> Void
   @Environment(\.dismiss) private var dismiss
   @FocusState private var focused: Bool
-  @State private var client: PairingClient  // remembers the certificate between the two steps
-  @State private var code = ""
-  @State private var problem: String?
-  @State private var shown = false  // the host shows a code
-  @State private var busy = false
+  @ViewState private var client: PairingClient  // remembers the certificate between the two steps
+  @ViewState private var code = ""
+  @ViewState private var problem: String?
+  @ViewState private var shown = false  // the host shows a code
+  @ViewState private var busy = false
 
   init(host: SavedHost, store: HostStore, onPaired: @escaping (SavedHost) -> Void) {
     self.host = host
     self.store = store
     self.onPaired = onPaired
-    _client = State(initialValue: PairingClient(address: host.address))
+    _client = ViewState(initialValue: PairingClient(address: host.address))
   }
 
   var body: some View {

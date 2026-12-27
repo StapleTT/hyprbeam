@@ -1,7 +1,7 @@
 # hyprbeam for macOS
 
 Native client: VideoToolbox decodes the stream and Metal draws it. It needs an Apple silicon Mac with macOS 26 or
-later, and Xcode to build.
+later, and Xcode or its Command Line Tools to build. The tests need Xcode.
 
 ```sh
 ./build.sh            # makes build/hyprbeam.app
