@@ -17,6 +17,7 @@ public sealed partial class HomeWindow : Window {
   private readonly SemaphoreSlim dialogs = new(1);  // Windows shows one at a time
   private List<FoundHost> announced = [];
   private HashSet<HostAddress> online = [];
+  private readonly Dictionary<Guid, double> waking = [];  // until when to wait for each host
   private TaskCompletionSource look = new();
   private StreamController? stream;
   private Guid connecting;
@@ -98,7 +99,7 @@ public sealed partial class HomeWindow : Window {
     for (var i = 0; i < wanted.Count; i++) {
       // Cards that stay keep the keyboard focus.
       if (i >= cards.Count || !Same(cards[i].Host, wanted[i])) cards.Insert(i, new(wanted[i], saved));
-      cards[i].Update(wanted[i], online.Contains(wanted[i].Address), saved && connecting == wanted[i].Id, stream != null);
+      cards[i].Update(wanted[i], online.Contains(wanted[i].Address), saved && connecting == wanted[i].Id, waking.GetValueOrDefault(wanted[i].Id) > Time.Now, stream != null);
     }
     while (cards.Count > wanted.Count) cards.RemoveAt(cards.Count - 1);
   }
@@ -143,6 +144,17 @@ public sealed partial class HomeWindow : Window {
   private static SavedHost Host(object sender) => ((HostCard)((FrameworkElement)sender).Tag).Host;
 
   private async void Open(object sender, RoutedEventArgs e) => await OpenAsync(Host(sender));
+
+  /// <summary>Wake a host. Its card says so until it answers, or for a minute.</summary>
+  private void Wake(object sender, RoutedEventArgs e) {
+    var host = Host(sender);
+    if (WakeOnLan.Send(host.Wake)) {
+      waking[host.Id] = Time.Now + 60;
+      Refresh();
+    } else {
+      _ = ShowAsync(new() { Title = $"“{host.Name}” could not be woken", Content = "This PC is not connected to a network.", CloseButtonText = "OK" });
+    }
+  }
 
   private async void PairAgain(object sender, RoutedEventArgs e) => await PairAsync(Host(sender));
 
@@ -256,6 +268,9 @@ public sealed partial class HomeWindow : Window {
     stream.Opened += () => DispatcherQueue.TryEnqueue(() => {
       connecting = default;
       Refresh();
+    });
+    stream.Cards += cards => DispatcherQueue.TryEnqueue(() => {
+      if (store.List.SetWake(host.Id, cards)) Keep();
     });
     Refresh();
     var (end, text) = await stream.RunAsync();

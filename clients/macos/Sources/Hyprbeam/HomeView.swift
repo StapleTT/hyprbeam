@@ -91,9 +91,18 @@ struct HomeView: View {
 
   private func card(_ host: SavedHost) -> some View {
     let online = store.online.contains(host.address)
-    let status = connecting == host.id ? "Connecting…" : host.fingerprint == nil ? "Not paired" : online ? "Online" : "Offline"
-    return HostCard(name: host.name, address: host.address.display, status: status, lit: online, locked: host.fingerprint == nil, busy: connecting == host.id) {
+    let waking = !online && store.waking.contains(host.id)
+    let status =
+      connecting == host.id
+      ? "Connecting…" : host.fingerprint == nil ? "Not paired" : online ? "Online" : waking ? "Waking Up…" : "Offline"
+    return HostCard(name: host.name, address: host.address.display, status: status, lit: online, locked: host.fingerprint == nil, busy: connecting == host.id || waking) {
       open(host)
+    }
+    .overlay(alignment: .topTrailing) {
+      if !online, !waking, connecting != host.id, !WakeOnLan.packets(host.wake).isEmpty {
+        Button("Wake Up", systemImage: "power") { wake(host) }
+          .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).help("Wake up this host").padding(12)
+      }
     }
     .disabled(stream != nil)
     .contextMenu {
@@ -120,6 +129,11 @@ struct HomeView: View {
     .disabled(stream != nil)
   }
 
+  private func wake(_ host: SavedHost) {
+    guard !store.wake(host) else { return }
+    problem = Problem(host: host, title: "“\(host.name)” could not be woken", text: explain(URLError(.notConnectedToInternet)), pairAgain: false)
+  }
+
   private func open(_ host: SavedHost) {
     guard stream == nil else { return }
     guard let fingerprint = host.fingerprint, let secret = Keychain.secret(for: host.id) else { return pairing = host }
@@ -129,7 +143,8 @@ struct HomeView: View {
       onStarted: {
         connecting = nil
         HomeWindow.hide()
-      }
+      },
+      onCards: { store.setWake($0, for: host) }
     ) { failure in
       stream = nil
       connecting = nil

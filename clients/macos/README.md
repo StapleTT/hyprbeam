@@ -19,6 +19,9 @@ or pair it again, or to set its own bitrate.
 Click a host with a lock to pair. The host shows a code of six digits, in a notification and in hyprbeam's terminal. Enter
 it on the Mac. The dashboard of the host lists the Mac from then on, and can remove it, which also ends its stream.
 
+A host that sleeps has a power button, which wakes it if both are in the same network. It shows up after the first stream; the host has to be
+[set up for it](../../README.md#waking-the-computer).
+
 The app remembers the host's certificate from the pairing and refuses to connect if it later changes. Whoever sits
 between the Mac and the host during the pairing could pretend to be the host, so pair in a network that you trust.
 

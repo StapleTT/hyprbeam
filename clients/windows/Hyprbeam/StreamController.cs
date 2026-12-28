@@ -29,6 +29,8 @@ internal sealed class StreamController {
 #endif
   /// <summary>The stream is on screen. Comes from another thread, once.</summary>
   public event Action? Opened;
+  /// <summary>The host told the hardware addresses of its network cards. Comes from another thread.</summary>
+  public event Action<string>? Cards;
   private Renderer? renderer;
   private VideoDecoder? decoder;
   private AudioPlayer? audio;
@@ -44,6 +46,7 @@ internal sealed class StreamController {
     connection.Started += OnStarted;
     connection.Dropped += () => window?.SetReconnecting(true);
     connection.MouseHeld += held => window?.SetWanted(held);
+    connection.Cards += cards => Cards?.Invoke(cards);
     connection.Frame = OnFrame;
     connection.Sound += packet => audio?.Play(packet.Span);
     connection.Cursor += state => {

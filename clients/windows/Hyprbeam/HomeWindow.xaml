@@ -25,6 +25,11 @@
             </Grid>
           </Button>
           <Button
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8,8,44,8" Padding="8" Style="{ThemeResource SubtleButtonStyle}" Visibility="{x:Bind Asleep, Mode=OneWay}"
+            IsEnabled="{x:Bind Enabled, Mode=OneWay}" AutomationProperties.Name="Wake up" Tag="{x:Bind}" Click="Wake" ToolTipService.ToolTip="Wake up">
+            <FontIcon Glyph="&#xE7E8;" FontSize="16" />
+          </Button>
+          <Button
             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Padding="8" Style="{ThemeResource SubtleButtonStyle}" Visibility="{x:Bind Saved}"
             IsEnabled="{x:Bind Enabled, Mode=OneWay}" AutomationProperties.Name="More options" Tag="{x:Bind}" ToolTipService.ToolTip="More options">
             <FontIcon Glyph="&#xE712;" FontSize="16" />

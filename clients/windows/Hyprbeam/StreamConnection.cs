@@ -47,6 +47,8 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
   public event Action<string>? Copied;
   /// <summary>An app on the host takes hold of the pointer, or lets go of it.</summary>
   public event Action<bool>? MouseHeld;
+  /// <summary>The host told the hardware addresses of its network cards.</summary>
+  public event Action<string>? Cards;
 
   /// <summary>Clock of the host.</summary>
   public ClockSync Clock { get; } = new();
@@ -192,6 +194,9 @@ internal sealed class StreamConnection(HostAddress address, string fingerprint, 
           break;
         case "mouse":
           MouseHeld?.Invoke(rest == "held");
+          break;
+        case "wake" when rest != null:
+          Cards?.Invoke(rest);
           break;
         case "bye":
           var reason = rest ?? "no reason given";

@@ -48,6 +48,7 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   init(
     host: SavedHost, fingerprint: String, secret: String, settings: StreamSettings, onStarted: @escaping () -> Void,
+    onCards: @escaping (String) -> Void,
     onEnded: @escaping (StreamFailure?) -> Void
   ) {
     let screen = NSScreen.main ?? NSScreen.screens[0]
@@ -69,6 +70,7 @@ final class StreamController: NSObject, NSWindowDelegate {
         onStarted()
       }
     }
+    connection.onCards = { cards in DispatchQueue.main.async { onCards(cards) } }
     connection.onDropped = { [weak self] in DispatchQueue.main.async { self?.pause() } }
     connection.onEnded = { [weak self] reason in DispatchQueue.main.async { self?.finish(reason) } }
     connection.onFrame = { [weak self] in self?.show($0) ?? true }

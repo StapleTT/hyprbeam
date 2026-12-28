@@ -16,6 +16,8 @@
 //! before a paste. Without text, something was copied that is not passed on.
 //! `mouse held` from the host means that an app there holds the pointer, as 3D games do. The browser then sends
 //! `push RIGHT DOWN` instead of `move`, which is how far the mouse went, until the host says `mouse free`.
+//! `wake ADDRESS...` from the host has the hardware addresses of its network cards. The apps keep them, to wake it with a magic packet
+//! once it is asleep.
 //! `leave` is the last line when somebody disconnects, so that the host gives the screens back at once.
 //!
 //! Each video frame comes on its own unidirectional stream: a 28-byte little-endian header (sequence u32, flags u32 with
@@ -317,6 +319,23 @@ fn connected(answer: &str) -> Vec<IpAddr> {
     answer.lines().filter_map(address).collect()
 }
 
+/// The hardware addresses of this computer's real network cards, as the kernel lists them in `folder`.
+fn network_cards(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    let address = |entry: std::io::Result<std::fs::DirEntry>| {
+        let card = entry.ok()?.path();
+        // Bridges, tunnels and the like have no device behind them. Type 1 is Ethernet, which includes Wi-Fi.
+        let is_real = card.join("device").exists() && std::fs::read_to_string(card.join("type")).ok()?.trim() == "1";
+        is_real
+            .then(|| std::fs::read_to_string(card.join("address")).ok())
+            .flatten()
+            .map(|a| a.trim().to_owned())
+    };
+    let mut cards: Vec<_> = entries.filter_map(address).collect();
+    cards.sort();
+    cards
+}
+
 /// Handle one browser from its first packet until it leaves.
 async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
     let hello = async {
@@ -367,6 +386,11 @@ async fn watch_screen(host: Arc<Host>, session: IncomingSession) -> Result<()> {
     eprintln!("{}: {} is watching", connection.remote_address(), device.name);
     if let Err(error) = host.devices.touch(&device.id) {
         eprintln!("{error:#}");
+    }
+
+    let cards = network_cards(Path::new("/sys/class/net"));
+    if !cards.is_empty() {
+        reply.write_all(format!("wake {}\n", cards.join(" ")).as_bytes()).await?;
     }
 
     let (sender, frames) = mpsc::unbounded_channel();
@@ -779,6 +803,25 @@ mod tests {
                       docker0 DOWN 172.17.0.1/16\ntun0 UNKNOWN 198.18.0.1/24\neth1 UP\ntailscale0 UNKNOWN 100.64.0.9/32\n";
         let addresses: Vec<_> = super::connected(answer).iter().map(|a| a.to_string()).collect();
         assert_eq!(addresses, ["192.168.1.10", "10.0.0.7", "100.64.0.9"]);
+    }
+
+    #[test]
+    fn finds_its_network_cards() {
+        let folder = std::env::temp_dir().join(format!("hyprbeam-cards-{}", std::process::id()));
+        for (name, kind, address, is_real) in [
+            ("eno1", "1", "02:00:00:00:00:01", true),
+            ("docker0", "1", "02:00:00:00:00:02", false),
+            ("ib0", "32", "02:00:00:00:00:03", true),
+        ] {
+            let card = folder.join(name);
+            std::fs::create_dir_all(if is_real { card.join("device") } else { card.clone() }).unwrap();
+            std::fs::write(card.join("type"), format!("{kind}\n")).unwrap();
+            std::fs::write(card.join("address"), format!("{address}\n")).unwrap();
+        }
+        let cards = super::network_cards(&folder);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(cards, ["02:00:00:00:00:01"]);
+        assert!(super::network_cards(&folder).is_empty());
     }
 
     /// macOS opens stream 0 and leaves it empty, so its app asks for the session on stream 4.

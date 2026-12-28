@@ -20,6 +20,8 @@ final class HostStore {
   }
   /// Addresses that answered last time.
   private(set) var online: Set<HostAddress> = []
+  /// Hosts that were just woken and may still need a moment.
+  private(set) var waking: Set<SavedHost.ID> = []
   private var announced: [FoundHost] = []
   @ObservationIgnored private let browser = HostBrowser()
   /// Where hosts and settings are saved.
@@ -44,6 +46,7 @@ final class HostStore {
       if known.id != host.id {
         host.name = known.name
         host.limitMbps = known.limitMbps
+        host.wake = known.wake
       }
       host.id = known.id
     }
@@ -62,6 +65,23 @@ final class HostStore {
   func setLimit(_ mbps: Int?, for host: SavedHost) {
     guard let index = hosts.firstIndex(where: { $0.id == host.id }) else { return }
     hosts[index].limitMbps = mbps
+  }
+
+  /// Keep what is needed to wake a host, see `SavedHost.wake`.
+  func setWake(_ cards: String, for host: SavedHost) {
+    guard let index = hosts.firstIndex(where: { $0.id == host.id }), hosts[index].wake != cards else { return }
+    hosts[index].wake = cards
+  }
+
+  /// Wake a host. It counts as waking for a minute. Returns false without a network.
+  func wake(_ host: SavedHost) -> Bool {
+    guard WakeOnLan.send(host.wake) else { return false }
+    waking.insert(host.id)
+    Task {
+      try? await Task.sleep(for: .seconds(60))
+      waking.remove(host.id)
+    }
+    return true
   }
 
   func remove(_ host: SavedHost) {

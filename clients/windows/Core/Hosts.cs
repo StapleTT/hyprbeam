@@ -9,7 +9,8 @@ namespace Hyprbeam.Core;
 /// <param name="Fingerprint">Certificate the host had when it was paired, or null when it is not paired.</param>
 /// <param name="Token">Access token, encrypted for this Windows user.</param>
 /// <param name="LimitMbps">Highest video bitrate for this host, or null to use the one in the settings.</param>
-public sealed record SavedHost(Guid Id, string Name, HostAddress Address, string? Fingerprint = null, string? Token = null, int? LimitMbps = null) {
+/// <param name="Wake">Hardware addresses of its network cards for <see cref="WakeOnLan"/>, or null when it has not told them yet.</param>
+public sealed record SavedHost(Guid Id, string Name, HostAddress Address, string? Fingerprint = null, string? Token = null, int? LimitMbps = null, string? Wake = null) {
   public static SavedHost New(string name, HostAddress address) => new(Guid.NewGuid(), name, address);
 }
 
@@ -50,7 +51,7 @@ public sealed class HostList {
       hosts.Add(host);
       return host;
     }
-    if (hosts[index].Id != host.Id) host = host with { Id = hosts[index].Id, Name = hosts[index].Name, LimitMbps = hosts[index].LimitMbps };
+    if (hosts[index].Id != host.Id) host = host with { Id = hosts[index].Id, Name = hosts[index].Name, LimitMbps = hosts[index].LimitMbps, Wake = hosts[index].Wake };
     return hosts[index] = host;
   }
 
@@ -64,6 +65,14 @@ public sealed class HostList {
   public void SetLimit(Guid id, int? mbps) {
     var index = hosts.FindIndex(h => h.Id == id);
     if (index >= 0) hosts[index] = hosts[index] with { LimitMbps = mbps };
+  }
+
+  /// <summary>Keep what is needed to wake a host, see <see cref="SavedHost.Wake"/>. Returns whether that is new.</summary>
+  public bool SetWake(Guid id, string cards) {
+    var index = hosts.FindIndex(h => h.Id == id);
+    if (index < 0 || hosts[index].Wake == cards) return false;
+    hosts[index] = hosts[index] with { Wake = cards };
+    return true;
   }
 
   public void Remove(Guid id) => hosts.RemoveAll(h => h.Id == id);

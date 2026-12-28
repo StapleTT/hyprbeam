@@ -12,6 +12,7 @@ public class HostsTests {
     var list = new HostList();
     list.Save(SavedHost.New("desk", Desk) with { Fingerprint = "AB", Token = "secret" });
     list.Save(SavedHost.New("new", new("pc.local", 1234)));
+    Assert.IsNull(HostList.Parse(list.ToJson().Replace(",\"Wake\":null", "")).Hosts[0].Wake);  // saved by an earlier version
     var json = list.ToJson();
     CollectionAssert.AreEqual(list.Hosts.ToList(), HostList.Parse(json).Hosts.ToList());
     Assert.DoesNotContain("Authority", json);
@@ -25,8 +26,10 @@ public class HostsTests {
     list.Rename(first.Id, "  my desk ");
     list.Rename(first.Id, "   ");
     list.SetLimit(first.Id, 5);
+    Assert.IsTrue(list.SetWake(first.Id, "02:00:00:00:00:01"));
+    Assert.IsFalse(list.SetWake(first.Id, "02:00:00:00:00:01") || list.SetWake(Guid.NewGuid(), ""));
     var again = list.Save(SavedHost.New("other name", Desk) with { Fingerprint = "CD" });
-    Assert.AreEqual(first with { Name = "my desk", Fingerprint = "CD", LimitMbps = 5 }, again);
+    Assert.AreEqual(first with { Name = "my desk", Fingerprint = "CD", LimitMbps = 5, Wake = "02:00:00:00:00:01" }, again);
     Assert.HasCount(1, list.Hosts);
     list.Remove(first.Id);
     Assert.IsEmpty(list.Hosts);
