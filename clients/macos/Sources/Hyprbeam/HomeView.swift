@@ -20,6 +20,7 @@ struct HomeView: View {
 
   private let store = HostStore.shared
   private let launcher = Launcher.shared
+  private let permissions = Permissions.shared
   @Environment(\.openWindow) private var openWindow
   @AppStorage(HostStore.launchKey, store: HostStore.defaults) private var launchHost = ""
   @ViewState private var stream: StreamController?
@@ -40,6 +41,7 @@ struct HomeView: View {
     ScrollView {
       GlassEffectContainer(spacing: 16) {
         VStack(alignment: .leading, spacing: 28) {
+          if !permissions.isTrusted, !store.hosts.isEmpty { accessibility }
           if !store.hosts.isEmpty { section("Your Hosts") { ForEach(store.hosts, content: card) } }
           if !store.found.isEmpty { section("On Your Network") { ForEach(store.found, content: card) } }
         }
@@ -59,6 +61,10 @@ struct HomeView: View {
       SettingsLink { Label("Settings", systemImage: "gearshape") }
     }
     .task { await store.watch() }
+    .task {
+      permissions.askAtLaunch()
+      await permissions.watch()
+    }
     .task {
       launcher.openHome = { openWindow(id: "home") }
       launcher.connectAtLaunch(store.hosts)
@@ -160,6 +166,20 @@ struct HomeView: View {
       Text(title).font(.headline).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
       LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16)], alignment: .leading, spacing: 16, content: cards)
     }
+  }
+
+  private var accessibility: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "keyboard").font(.title2).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Shortcuts such as ⌘Tab stay on the Mac").font(.headline)
+        Text("Allow hyprbeam under Accessibility to send them to the host.").font(.callout).foregroundStyle(.secondary)
+      }
+      Spacer()
+      Button("Allow…") { permissions.ask() }.buttonStyle(.glass)
+    }
+    .padding(16)
+    .glassEffect(.regular, in: .rect(cornerRadius: 22))
   }
 
   private var empty: some View {

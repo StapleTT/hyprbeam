@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import HyprbeamCore
 import os
 
@@ -226,7 +225,6 @@ final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
     window.makeFirstResponder(view)
     NSApp.activate()
     updateAwake()
-    askForSystemKeys()
     input.enableSystemKeys()
     input.start()
     if showStatistics { view.showStatistics("Measuring…") }
@@ -451,16 +449,6 @@ final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
   func window(_: NSWindow, willUseFullScreenPresentationOptions _: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
     [.fullScreen, .hideMenuBar, .hideDock]
   }
-
-  /// Have macOS explain once per launch that system shortcuts need the Accessibility permission.
-  private func askForSystemKeys() {
-    #if DEBUG
-      if HostStore.testing { return }
-    #endif
-    _ = Self.askedForSystemKeys
-  }
-
-  private static let askedForSystemKeys = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 
   /// Show a short message. Other hints stay up until something changes, so they do not make way for it.
   private func tell(_ text: String) {

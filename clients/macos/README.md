@@ -67,8 +67,9 @@ the app tries to reconnect for two minutes. Time asleep does not count, so the s
 closed. After that, the home page offers to reconnect, or to wake the host. The app does not take the stream back from another device.
 
 macOS keeps shortcuts such as Command-Tab and Command-Space for itself until you allow hyprbeam under System
-Settings > Privacy & Security > Accessibility. The permission belongs to the app's signature. Without `SIGN_ID`, each
-build has a new signature and needs the permission again.
+Settings > Privacy & Security > Accessibility. The app asks for that when it starts, once for each build, and the home page has a button
+for it while it is missing. The permission belongs to the app's signature. Without `SIGN_ID`, each build has a new signature and needs
+the permission again; the app removes the entry of the earlier one before it asks.
 
 When an app on the host holds the pointer, as 3D games do, the Mac's pointer disappears and the app gets how far the mouse
 moves. That starts and ends by itself; Control-Option-Shift-R gets the mouse back at any time.
