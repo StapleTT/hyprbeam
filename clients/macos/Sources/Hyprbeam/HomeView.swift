@@ -104,6 +104,12 @@ struct HomeView: View {
   /// The page with the alerts that change a host.
   private func changing(_ page: some View) -> some View {
     page
+      .alert("Send all shortcuts to the host?", isPresented: Binding(get: { permissions.isAsking }, set: { permissions.isAsking = $0 })) {
+        Button("Open System Settings") { permissions.openSettings() }
+        Button("Not Now", role: .cancel) {}
+      } message: {
+        Text("macOS keeps shortcuts such as ⌘Tab for itself until you turn on hyprbeam under Accessibility. If it is not in the list, add it with the plus button.")
+      }
       .alert("Rename Host", isPresented: isPresent($renaming), presenting: renaming) { host in
         TextField("Name", text: $newName)
         Button("Rename") { store.rename(host, to: newName) }
@@ -122,7 +128,7 @@ struct HomeView: View {
 
   /// Whether there is no stream and nothing is asked in this window.
   private var isFree: Bool {
-    stream == nil && !adding && pairing == nil && problem == nil && removing == nil && renaming == nil && moving == nil
+    stream == nil && !adding && pairing == nil && problem == nil && removing == nil && renaming == nil && moving == nil && !permissions.isAsking
   }
 
   /// What a link or a menu asks for, once it can be done.
@@ -173,10 +179,10 @@ struct HomeView: View {
       Image(systemName: "keyboard").font(.title2).foregroundStyle(.secondary)
       VStack(alignment: .leading, spacing: 2) {
         Text("Shortcuts such as ⌘Tab stay on the Mac").font(.headline)
-        Text("Allow hyprbeam under Accessibility to send them to the host.").font(.callout).foregroundStyle(.secondary)
+        Text("Turn on hyprbeam under Accessibility to send them to the host. If it is not in the list, add it with the plus button.").font(.callout).foregroundStyle(.secondary)
       }
       Spacer()
-      Button("Allow…") { permissions.ask() }.buttonStyle(.glass)
+      Button("Allow…") { permissions.openSettings() }.buttonStyle(.glass)
     }
     .padding(16)
     .glassEffect(.regular, in: .rect(cornerRadius: 22))
