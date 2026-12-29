@@ -540,7 +540,7 @@ final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
   }
 
   private func report() {
-    let (last, limit, roundTrip) = lock.withLock { () -> (Stats, UInt32, Double?) in  // Swift before 6.4 cannot tell by itself
+    let (last, limit, shortest) = lock.withLock {
       defer { stats = Stats() }
       return (stats, bitrateKbps, roundTrip)
     }
@@ -562,7 +562,7 @@ final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
     let sound = audio.queue.report()
     let picture = view?.picture ?? .zero
     let ages = last.latency.sorted()
-    health.add(latency: ages.isEmpty ? nil : ages[ages.count / 2], roundTrip: roundTrip, gaps: settings.sound ? sound.gaps : 0)
+    health.add(latency: ages.isEmpty ? nil : ages[ages.count / 2], roundTrip: shortest, gaps: settings.sound ? sound.gaps : 0)
     view?.showWarning(settings.warning && health.isBad && small == nil && !reconnecting)
     if showStatistics, small == nil { view?.showStatistics("\(Int(picture.width)) × \(Int(picture.height)), \(line), sound \(sound.bufferedFrames / 48) ms behind") }
     seconds += 1
