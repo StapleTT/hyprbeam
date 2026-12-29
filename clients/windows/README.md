@@ -27,6 +27,9 @@ it on the PC. The dashboard of the host lists the PC from then on, and can remov
 The app remembers the host's certificate from the pairing and refuses to connect if it later changes. Whoever sits
 between the PC and the host during the pairing could pretend to be the host, so pair in a network that you trust.
 
+A host that sleeps has a power button, which wakes it if both are in the same network. It shows up after the first stream; the host has to be
+[set up for it](../../README.md#waking-the-computer).
+
 Hosts and settings are in `%LOCALAPPDATA%\hyprbeam`. The access in there is encrypted for your Windows account.
 
 ## Settings

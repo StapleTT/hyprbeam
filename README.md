@@ -71,6 +71,17 @@ and show the system's own cursors. They pair with the same code and use the same
 describes it), so the host does not tell them apart. They find the computer in the network by the service `_hyprbeam._tcp`, which
 `avahi-publish` announces while hyprbeam listens on more than this computer.
 
+## Waking the computer
+
+The apps have a power button on a host that does not answer. It sends a magic packet (Wake-on-LAN) to the computer's network cards. The app
+learns their addresses with the first stream, so connect once before you need it.
+
+- Both have to be in the same network. The packet does not go through Tailscale or a router.
+- The network card has to listen for it, which often needs a setting in the firmware as well. `sudo ethtool eno1` shows `Wake-on: g` when
+  it does, and with NetworkManager `nmcli connection modify NAME 802-3-ethernet.wake-on-lan magic` turns it on for good. Few Wi-Fi cards can.
+- It is for a computer that sleeps. One that was off starts too if its firmware allows it, but hyprbeam only runs once somebody logs in.
+- The page has no such button, because it comes from the computer itself and browsers cannot send this packet.
+
 ## Settings
 
 The "Settings" button on the dashboard has two groups. Every change is saved at once.
@@ -96,7 +107,7 @@ only your own devices can reach. With [Tailscale](https://tailscale.com), on bot
 
 - This address also works at home, where the traffic then stays. So use only this one, as each address has to be paired by itself.
 - hyprbeam listens on it without a new start, because of `0.0.0.0`. It is printed only if it existed when hyprbeam started.
-- The computer has to be on, awake, and logged in.
+- The computer has to be on, awake, and logged in. The apps cannot wake it from there.
 - Tailscale asks each computer to log in again after 180 days. Turn off "key expiry" for the one with hyprbeam in Tailscale's settings.
 - Where no direct connection is possible, Tailscale's relays carry the stream, which is slower.
 

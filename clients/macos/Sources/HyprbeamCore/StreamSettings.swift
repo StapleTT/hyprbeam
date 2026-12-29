@@ -1,11 +1,11 @@
 import Foundation
 
-/// The user's settings. They apply from the next connection. The dashboard in the browser has the same ones.
+/// The user's settings. They apply from the next connection, but sound and volume at once. The dashboard in the browser has the same ones.
 public struct StreamSettings: Equatable {
   /// Names under which they are saved.
   public enum Key {
     public static let limit = "limitMbps", mirror = "mirror", scale = "scale", fullscreen = "fullscreen", statistics = "statistics", keepAwake = "keepAwake"
-    public static let scrollSpeed = "scrollSpeed", sound = "sound", clipboard = "clipboard"
+    public static let scrollSpeed = "scrollSpeed", sound = "sound", volume = "volume", clipboard = "clipboard"
   }
 
   /// Highest video bitrates in megabits per second, or 0 to let the host weigh quality against delay. It goes below them when the
@@ -15,6 +15,7 @@ public struct StreamSettings: Equatable {
   /// Scaling of windows on a virtual screen in percent, or 0 for that of this Mac.
   public static let scales = [0, 100, 125, 150, 175, 200, 250, 300]
   public static let scrollSpeeds = 25.0...300.0
+  public static let volumes = 0.0...100.0
 
   /// Highest video bitrate for hosts without one of their own.
   public var limitMbps = 0
@@ -31,6 +32,8 @@ public struct StreamSettings: Equatable {
   public var scrollSpeed = 100.0
   /// Whether this Mac plays the host's sound.
   public var sound = true
+  /// How loud it plays the sound, in percent of the Mac's own volume.
+  public var volume = 100.0
   /// Whether copied text goes to the other side.
   public var clipboard = true
 
@@ -49,6 +52,7 @@ public struct StreamSettings: Equatable {
     keepAwake = value(Key.keepAwake, keepAwake)
     scrollSpeed = min(max(value(Key.scrollSpeed, scrollSpeed), Self.scrollSpeeds.lowerBound), Self.scrollSpeeds.upperBound)
     sound = value(Key.sound, sound)
+    volume = min(max(value(Key.volume, volume), Self.volumes.lowerBound), Self.volumes.upperBound)
     clipboard = value(Key.clipboard, clipboard)
   }
 }

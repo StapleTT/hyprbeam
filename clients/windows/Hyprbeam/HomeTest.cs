@@ -26,7 +26,7 @@ public sealed partial class HomeWindow {
       Log.Write($"test: found {string.Join(", ", announced.Select(h => $"{h.Name} {h.Address.Authority} [{string.Join(' ', h.Numeric)}] answers {online.Contains(h.Address)}"))}");
       Picture(folder, "found");
       var desk = store.List.Save(SavedHost.New("Workstation", new("192.0.2.10", 48100)) with { Fingerprint = "00", Token = HostStore.Protect("secret") });
-      store.List.Save(SavedHost.New("A host with a rather long name", new("living-room-pc.local", 48990)));
+      store.List.Save(SavedHost.New("A host with a rather long name", new("living-room-pc.local", 48990)) with { Wake = "02:00:00:00:00:01" });
       Log.Write($"test: token {(HostStore.Unprotect(desk.Token) == "secret" ? "survives" : "is lost")}");
       Keep();
       online = [desk.Address];

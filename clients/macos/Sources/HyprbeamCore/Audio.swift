@@ -135,6 +135,14 @@ public final class AudioBufferQueue {
     }
   }
 
+  /// Forget what waits, so that sound which was off does not come back with an old moment. The delay it learned stays.
+  public func clear() {
+    state.withLock { s in
+      (s.start, s.count, s.silence) = (0, 0, 0)
+      (s.playing, s.ranDry) = (false, false)
+    }
+  }
+
   /// Fill the sound card's two channels, with silence where there is nothing to play. Does not allocate.
   public func pull(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
     state.withLockUnchecked { s in

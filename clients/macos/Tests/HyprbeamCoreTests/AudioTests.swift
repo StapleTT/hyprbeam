@@ -91,6 +91,16 @@ final class AudioTests: XCTestCase {
     XCTAssertEqual(queue.report().gaps, 0)
   }
 
+  func testClearForgetsOldSoundButKeepsTheDelay() {
+    let queue = AudioBufferQueue(targetFrames: 480, limitFrames: 4800)
+    queue.push(ramp(1..<481))
+    queue.clear()
+    XCTAssertEqual(queue.report(), .init(bufferedFrames: 0, targetFrames: 480, gaps: 0, skips: 0))
+    XCTAssertEqual(pull(queue, 10), [Float](repeating: 0, count: 10))
+    queue.push(ramp(1001..<1481))
+    XCTAssertEqual(pull(queue, 480), (1001..<1481).map { Float($0) })
+  }
+
   func testDropsOldSoundInsteadOfFallingBehind() {
     let queue = AudioBufferQueue(targetFrames: 480, limitFrames: 4800)
     for i in 0..<8 { queue.push(ramp(i * 240..<(i + 1) * 240)) }

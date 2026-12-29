@@ -19,18 +19,22 @@ or pair it again, or to set its own bitrate.
 Click a host with a lock to pair. The host shows a code of six digits, in a notification and in hyprbeam's terminal. Enter
 it on the Mac. The dashboard of the host lists the Mac from then on, and can remove it, which also ends its stream.
 
+A host that sleeps has a power button, which wakes it if both are in the same network, and connects once it answers within a
+minute. Control-click the host to only wake it. The button shows up after the first stream; the host has to be
+[set up for it](../../README.md#waking-the-computer).
+
 The app remembers the host's certificate from the pairing and refuses to connect if it later changes. Whoever sits
 between the Mac and the host during the pairing could pretend to be the host, so pair in a network that you trust.
 
 ## Settings
 
-Command-comma opens them. They apply from the next connection.
+Command-comma opens them. They apply from the next connection, but sound and volume at once.
 
 - Auto fullscreen
 - Display: a virtual one that fits the window, or the host's own monitor as it is
 - Window scaling, for a virtual display
 - Bitrate: Auto, or an upper limit from 2 to 50 Mbps. The one in a host's menu comes first.
-- Sound
+- Sound, and its volume
 - Shared clipboard
 - Trackpad scrolling speed
 - Keep the display on
@@ -45,12 +49,13 @@ The stream window sends the keyboard and mouse to the host while it is in front.
 - Control-Option-Shift-R gives the keyboard back to the Mac, or takes it again. Clicking the picture also takes it.
 - Control-Option-Shift-F enters or leaves fullscreen, which has the least delay.
 - Control-Option-Shift-S shows or hides the statistics.
+- Control-Option-Shift-M turns the sound on or off. It stays that way for the next stream.
 - Control-Option-Shift-Q disconnects and returns to the home page, which is hidden during a stream.
 
 A virtual screen on the host follows the size of the window. The stream has as many pictures per second as the Mac's screen
 can show, up to 120. When the connection drops, the last picture stays up while
 the app tries to reconnect for two minutes. Time asleep does not count, so the stream also comes back after the lid was
-closed. The app does not take the stream back from another device.
+closed. After that, the home page offers to reconnect, or to wake the host. The app does not take the stream back from another device.
 
 macOS keeps shortcuts such as Command-Tab and Command-Space for itself until you allow hyprbeam under System
 Settings > Privacy & Security > Accessibility. The permission belongs to the app's signature. Without `SIGN_ID`, each

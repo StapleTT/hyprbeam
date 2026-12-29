@@ -37,6 +37,8 @@ final class StreamController: NSObject, NSWindowDelegate {
   private var request: StreamRequest
   private var settled: Timer?  // after the window changed its size
   private var showStatistics: Bool
+  private var sound: Bool  // whether it plays
+  private var soundObserver: NSObjectProtocol?
   private var bitrateKbps: UInt32 = 0  // guarded by `lock`
   private let title: String
   private var opened = false
@@ -48,11 +50,13 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   init(
     host: SavedHost, fingerprint: String, secret: String, settings: StreamSettings, onStarted: @escaping () -> Void,
+    onCards: @escaping (String) -> Void,
     onEnded: @escaping (StreamFailure?) -> Void
   ) {
     let screen = NSScreen.main ?? NSScreen.screens[0]
     self.settings = settings
     showStatistics = settings.statistics
+    sound = settings.sound
     title = host.name
     request = StreamRequest(
       points: settings.fullscreen ? Self.fullscreenSize(of: screen) : Self.windowSize(on: screen), backingScale: screen.backingScaleFactor,
@@ -69,10 +73,11 @@ final class StreamController: NSObject, NSWindowDelegate {
         onStarted()
       }
     }
+    connection.onCards = { cards in DispatchQueue.main.async { onCards(cards) } }
     connection.onDropped = { [weak self] in DispatchQueue.main.async { self?.pause() } }
     connection.onEnded = { [weak self] reason in DispatchQueue.main.async { self?.finish(reason) } }
     connection.onFrame = { [weak self] in self?.show($0) ?? true }
-    if settings.sound { connection.onSound = { [weak self] in self?.audio.play($0) } }
+    connection.onSound = { [weak self] in self?.audio.play($0) }
     connection.onCursor = { [weak self] state in
       DispatchQueue.main.async {
         self?.hostCursor = cursor(for: state)
@@ -163,7 +168,7 @@ final class StreamController: NSObject, NSWindowDelegate {
         guard let self else { return }
         self.showStatistics.toggle()
         self.view?.showStatistics(self.showStatistics ? "Measuring…" : nil)
-      }, onChange: { [weak self] in self?.showInputState() })
+      }, onSound: { [weak self] in self?.toggleSound() }, onChange: { [weak self] in self?.showInputState() })
     view.input = input
     view.cursor = hostCursor
     view.onMouse = { [connection] in connection.send($0) }
@@ -176,6 +181,7 @@ final class StreamController: NSObject, NSWindowDelegate {
   private func show() {
     guard let window, let view, let input else { return }
     opened = true
+    followSound()
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(view)
     NSApp.activate()
@@ -183,7 +189,6 @@ final class StreamController: NSObject, NSWindowDelegate {
     askForSystemKeys()
     input.enableSystemKeys()
     input.start()
-    if settings.sound { audio.start() }
     if showStatistics { view.showStatistics("Measuring…") }
     if settings.fullscreen { window.toggleFullScreen(nil) }
     connection.send("key")  // a picture that came before the window was up is gone, and a still screen sends no other
@@ -192,6 +197,31 @@ final class StreamController: NSObject, NSWindowDelegate {
       self?.input?.enableSystemKeys()  // starts working as soon as the user allows it
       if self?.window?.isKeyWindow == true, self?.reconnecting == false { self?.checkClipboard() }  // copied on another device, for example
     }
+  }
+
+  /// Turn the sound on or off, here and in the settings.
+  func toggleSound() { HostStore.defaults.set(!StreamSettings(HostStore.defaults).sound, forKey: StreamSettings.Key.sound) }
+
+  /// Play as loud as the settings say, also when they change.
+  private func followSound() {
+    let now = StreamSettings(HostStore.defaults)
+    sound = now.sound
+    audio.volume = now.volume / 100
+    if sound { audio.start() }
+    soundObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: HostStore.defaults, queue: .main) {
+      [weak self] _ in self?.soundChanged()
+    }
+  }
+
+  private func soundChanged() {
+    guard !finished else { return }
+    let now = StreamSettings(HostStore.defaults)
+    audio.volume = now.volume / 100
+    guard now.sound != sound else { return }
+    sound = now.sound
+    if sound { audio.start() } else { audio.stop() }
+    // Other hints stay up until something changes, so they must not make way for this one.
+    if input?.capturing == true, !reconnecting { view?.showHint(sound ? "Sound on" : "Sound off   ⌃⌥⇧M turns it on", for: 2) } else { showInputState() }
   }
 
   private func checkClipboard() { if settings.clipboard { clipboard.check() } }
@@ -259,7 +289,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     let hint = !input.capturing ? "click to control" : input.hasSystemKeys ? "⌃⌥⇧R releases the keyboard" : "⌃⌥⇧R releases the keyboard, system shortcuts stay on the Mac"
     window?.title = "\(title) – \(hint)"
     // The title is out of sight in fullscreen.
-    view?.showHint("⌃⌥⇧Q disconnect   ⌃⌥⇧F fullscreen   ⌃⌥⇧S statistics   ⌃⌥⇧R \(input.capturing ? "release" : "use") keyboard", for: input.capturing ? 5 : nil)
+    view?.showHint("⌃⌥⇧Q disconnect   ⌃⌥⇧F fullscreen   ⌃⌥⇧S statistics   ⌃⌥⇧M \(sound ? "mute" : "unmute")   ⌃⌥⇧R \(input.capturing ? "release" : "use") keyboard", for: input.capturing ? 5 : nil)
   }
 
   private func finish(_ reason: StreamFailure?, done: @escaping () -> Void = {}) {
@@ -269,6 +299,8 @@ final class StreamController: NSObject, NSWindowDelegate {
     timer?.invalidate()
     timer = nil
     settled?.invalidate()
+    if let soundObserver { NotificationCenter.default.removeObserver(soundObserver) }
+    soundObserver = nil
     audio.stop()
     input?.stop()
     input = nil

@@ -12,6 +12,7 @@ final class InputCapture {
     case fullscreen = 3  // F
     case disconnect = 12  // Q
     case statistics = 1  // S
+    case sound = 46  // M
   }
 
   private(set) var capturing = false {
@@ -32,6 +33,7 @@ final class InputCapture {
   private let onFullscreen: () -> Void
   private let onDisconnect: () -> Void
   private let onStatistics: () -> Void
+  private let onSound: () -> Void
   private let onChange: () -> Void
   private let scrollSpeed: Double
   private weak var window: NSWindow?
@@ -44,7 +46,7 @@ final class InputCapture {
   /// - Parameter scrollSpeed: Speed of trackpad scrolling, 1 for the normal one.
   init(
     window: NSWindow, scrollSpeed: Double, send: @escaping (String) -> Void, onFullscreen: @escaping () -> Void, onDisconnect: @escaping () -> Void,
-    onStatistics: @escaping () -> Void, onChange: @escaping () -> Void
+    onStatistics: @escaping () -> Void, onSound: @escaping () -> Void, onChange: @escaping () -> Void
   ) {
     self.window = window
     self.scrollSpeed = scrollSpeed
@@ -52,6 +54,7 @@ final class InputCapture {
     self.onFullscreen = onFullscreen
     self.onDisconnect = onDisconnect
     self.onStatistics = onStatistics
+    self.onSound = onSound
     self.onChange = onChange
     // The host lets go of everything after a second without a word, in case the connection died.
     holding = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
@@ -140,6 +143,9 @@ final class InputCapture {
         return true
       case .statistics:
         if first { onStatistics() }
+        return true
+      case .sound:
+        if first { onSound() }
         return true
       case nil:
         break

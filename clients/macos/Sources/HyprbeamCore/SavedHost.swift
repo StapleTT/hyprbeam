@@ -9,6 +9,8 @@ public struct SavedHost: Codable, Equatable, Identifiable {
   public var fingerprint: String?
   /// Highest video bitrate, or nil for the one in the settings.
   public var limitMbps: Int?
+  /// Hardware addresses of its network cards for `WakeOnLan`, or nil when it has not told them yet.
+  public var wake: String?
 
   public init(id: UUID = UUID(), name: String, address: HostAddress, fingerprint: String? = nil) {
     self.id = id
