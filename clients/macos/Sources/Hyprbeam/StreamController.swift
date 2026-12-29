@@ -540,7 +540,7 @@ final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
   }
 
   private func report() {
-    let (last, limit, roundTrip) = lock.withLock {
+    let (last, limit, roundTrip) = lock.withLock { () -> (Stats, UInt32, Double?) in  // Swift before 6.4 cannot tell by itself
       defer { stats = Stats() }
       return (stats, bitrateKbps, roundTrip)
     }
