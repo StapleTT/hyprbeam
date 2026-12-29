@@ -22,6 +22,7 @@ final class HostStore {
   private(set) var online: Set<HostAddress> = []
   /// Hosts that were just woken and may still need a moment.
   private(set) var waking: Set<SavedHost.ID> = []
+  @ObservationIgnored private var wakes: [SavedHost.ID: Task<Void, Never>] = [:]  // each ends the waking of a host
   private var announced: [FoundHost] = []
   @ObservationIgnored private let browser = HostBrowser()
   /// Where hosts and settings are saved.
@@ -77,8 +78,9 @@ final class HostStore {
   func wake(_ host: SavedHost) -> Bool {
     guard WakeOnLan.send(host.wake) else { return false }
     waking.insert(host.id)
-    Task {
-      try? await Task.sleep(for: .seconds(60))
+    wakes[host.id]?.cancel()  // or an earlier one would cut this one short
+    wakes[host.id] = Task {
+      guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
       waking.remove(host.id)
     }
     return true

@@ -1,7 +1,7 @@
 import HyprbeamCore
 import SwiftUI
 
-/// The settings window. They apply from the next connection.
+/// The settings window. They apply from the next connection, but sound and volume at once.
 struct SettingsView: View {
   private typealias Key = StreamSettings.Key
   private static let usual = StreamSettings()
@@ -11,6 +11,7 @@ struct SettingsView: View {
   @AppStorage(Key.scale, store: HostStore.defaults) private var scale = Self.usual.scale
   @AppStorage(Key.limit, store: HostStore.defaults) private var limit = Self.usual.limitMbps
   @AppStorage(Key.sound, store: HostStore.defaults) private var sound = Self.usual.sound
+  @AppStorage(Key.volume, store: HostStore.defaults) private var volume = Self.usual.volume
   @AppStorage(Key.clipboard, store: HostStore.defaults) private var clipboard = Self.usual.clipboard
   @AppStorage(Key.scrollSpeed, store: HostStore.defaults) private var scrollSpeed = Self.usual.scrollSpeed
   @AppStorage(Key.keepAwake, store: HostStore.defaults) private var keepAwake = Self.usual.keepAwake
@@ -38,6 +39,15 @@ struct SettingsView: View {
           row("Bitrate", "Auto uses up to 100 Mbps, as long as that adds almost no delay. The others are upper limits. Control-click a host to set another one for that host.")
         }
         Toggle("Sound", isOn: $sound)
+        LabeledContent {
+          HStack {
+            Slider(value: $volume, in: StreamSettings.volumes) { Text("Volume") }.labelsHidden().frame(width: 160)
+            Text(verbatim: "\(Int(volume.rounded())) %").monospacedDigit().frame(width: 48, alignment: .trailing)
+          }
+        } label: {
+          row("Volume", "Of the host's sound only. Changes at once, also during a stream.")
+        }
+        .disabled(!sound)
         Toggle("Shared clipboard", isOn: $clipboard)
         LabeledContent {
           HStack {
@@ -54,6 +64,7 @@ struct SettingsView: View {
         LabeledContent("Disconnect", value: "⌃⌥⇧Q")
         LabeledContent("Fullscreen or window", value: "⌃⌥⇧F")
         LabeledContent("Show or hide statistics", value: "⌃⌥⇧S")
+        LabeledContent("Sound on or off", value: "⌃⌥⇧M")
         LabeledContent("Release or use the keyboard", value: "⌃⌥⇧R")
       }
     }

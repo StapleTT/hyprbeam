@@ -11,6 +11,8 @@ struct HyprbeamApp: App {
       .windowResizability(.contentMinSize)
       .commands {
         CommandMenu("Stream") {
+          Button("Sound On or Off") { StreamController.active?.toggleSound() }
+            .keyboardShortcut("m", modifiers: [.control, .option, .shift])
           Button("Disconnect") { StreamController.active?.close() }
             .keyboardShortcut("q", modifiers: [.control, .option, .shift])
         }

@@ -12,12 +12,16 @@ struct HomeView: View {
     let host: SavedHost
     let title: String
     let text: String
-    let pairAgain: Bool
+    let remedy: Remedy
   }
+
+  /// What the user can do about a problem.
+  private enum Remedy { case none, reconnect, pairAgain }
 
   @ViewState private var store = HostStore()
   @ViewState private var stream: StreamController?
   @ViewState private var connecting: SavedHost.ID?
+  @ViewState private var awaited: SavedHost.ID?  // connect to it once it is awake
   @ViewState private var pairing: SavedHost?
   @ViewState private var adding = false
   @ViewState private var problem: Problem?
@@ -49,13 +53,24 @@ struct HomeView: View {
     }
     .task { await store.watch() }
     .task { startTest() }
+    .onChange(of: awake?.id) { if let awake { open(awake) } }
     .sheet(isPresented: $adding) {
       AddHostView { address in pairing = SavedHost(name: address.host, address: address) }
     }
     .sheet(item: $pairing) { host in PairView(host: host, store: store, onPaired: paired) }
     .alert(problem?.title ?? "", isPresented: isPresent($problem), presenting: problem) { problem in
-      if problem.pairAgain { Button("Pair Again") { pairing = problem.host } }
-      Button(problem.pairAgain ? "Cancel" : "OK", role: .cancel) {}
+      switch problem.remedy {
+      case .none: EmptyView()
+      case .pairAgain: Button("Pair Again") { pairing = problem.host }
+      case .reconnect:
+        // The stream may have told how to wake the host, or the user may have changed it since.
+        if let host = store.hosts.first(where: { $0.id == problem.host.id }) {
+          // Later, because closing this alert would take a new one with it.
+          if canWake(host) { Button("Wake Up") { Task { wake(host, connect: true) } } }
+          Button("Reconnect") { Task { open(host) } }
+        }
+      }
+      Button(problem.remedy == .none ? "OK" : "Cancel", role: .cancel) {}
     } message: { Text($0.text) }
     .alert("Remove “\(removing?.name ?? "")”?", isPresented: isPresent($removing), presenting: removing) { host in
       Button("Remove", role: .destructive) { store.remove(host) }
@@ -71,6 +86,14 @@ struct HomeView: View {
   private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
     Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
   }
+
+  /// The host that was woken to connect to it, once it answers. It waits while something else is asked in this window.
+  private var awake: SavedHost? {
+    guard stream == nil, !adding, pairing == nil, problem == nil, removing == nil, renaming == nil else { return nil }
+    return store.hosts.first { $0.id == awaited && store.waking.contains($0.id) && store.online.contains($0.address) }
+  }
+
+  private func canWake(_ host: SavedHost) -> Bool { !store.online.contains(host.address) && !WakeOnLan.packets(host.wake).isEmpty }
 
   private func section(_ title: LocalizedStringKey, @ViewBuilder cards: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -99,14 +122,15 @@ struct HomeView: View {
       open(host)
     }
     .overlay(alignment: .topTrailing) {
-      if !online, !waking, connecting != host.id, !WakeOnLan.packets(host.wake).isEmpty {
-        Button("Wake Up", systemImage: "power") { wake(host) }
-          .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).help("Wake up this host").padding(12)
+      if canWake(host), !waking, connecting != host.id {
+        Button("Wake Up and Connect", systemImage: "power") { wake(host, connect: true) }
+          .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).help("Wake up this host and connect").padding(12)
       }
     }
     .disabled(stream != nil)
     .contextMenu {
       Button("Connect") { open(host) }.disabled(stream != nil || host.fingerprint == nil)
+      if canWake(host) { Button("Wake Up Only") { wake(host, connect: false) }.disabled(stream != nil) }
       Button(host.fingerprint == nil ? "Pair…" : "Pair Again…") { pairing = host }
       Button("Rename…") {
         newName = host.name
@@ -129,13 +153,17 @@ struct HomeView: View {
     .disabled(stream != nil)
   }
 
-  private func wake(_ host: SavedHost) {
-    guard !store.wake(host) else { return }
-    problem = Problem(host: host, title: "“\(host.name)” could not be woken", text: explain(URLError(.notConnectedToInternet)), pairAgain: false)
+  private func wake(_ host: SavedHost, connect: Bool) {
+    if store.wake(host) {
+      if connect { awaited = host.id } else if awaited == host.id { awaited = nil }
+      return
+    }
+    problem = Problem(host: host, title: "“\(host.name)” could not be woken", text: explain(URLError(.notConnectedToInternet)), remedy: .none)
   }
 
   private func open(_ host: SavedHost) {
     guard stream == nil else { return }
+    awaited = nil
     guard let fingerprint = host.fingerprint, let secret = Keychain.secret(for: host.id) else { return pairing = host }
     connecting = host.id
     let settings = StreamSettings(HostStore.defaults)
@@ -153,12 +181,12 @@ struct HomeView: View {
         switch failure {
         case nil: nil
         case .unpaired:
-          Problem(host: host, title: "“\(host.name)” doesn't know this Mac", text: "This Mac may have been removed in the host's dashboard.", pairAgain: true)
+          Problem(host: host, title: "“\(host.name)” doesn't know this Mac", text: "This Mac may have been removed in the host's dashboard.", remedy: .pairAgain)
         case .changed:
           Problem(
             host: host, title: "“\(host.name)” has a different certificate",
-            text: "Someone may be intercepting the connection. Pair again only if you reinstalled hyprbeam on the host.", pairAgain: true)
-        case .message(let text): Problem(host: host, title: "“\(host.name)” disconnected", text: text, pairAgain: false)
+            text: "Someone may be intercepting the connection. Pair again only if you reinstalled hyprbeam on the host.", remedy: .pairAgain)
+        case .message(let text): Problem(host: host, title: "“\(host.name)” disconnected", text: text, remedy: .reconnect)
         }
     }
   }
