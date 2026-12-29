@@ -3,8 +3,14 @@ import ApplicationServices
 import HyprbeamCore
 import os
 
-/// Runs one stream in its own window. Use it from the main thread.
-final class StreamController: NSObject, NSWindowDelegate {
+/// The window of a stream. Without a title bar, macOS would not give it the keyboard.
+private final class StreamWindow: NSWindow {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
+}
+
+/// Runs one stream in its own window. Use it from the main thread. What the connection's queue touches is behind `lock`.
+final class StreamController: NSObject, NSWindowDelegate, @unchecked Sendable {
   /// The running stream, if any.
   private(set) static weak var active: StreamController?
   static let log = Logger(subsystem: "io.github.staplett.hyprbeam.client", category: "stream")
@@ -33,12 +39,18 @@ final class StreamController: NSObject, NSWindowDelegate {
   private var view: StreamView?
   private var hostCursor = NSCursor.arrow { didSet { view?.cursor = hostCursor } }
   private var input: InputCapture?
-  private let settings: StreamSettings
+  private let store: HostStore
+  private let host: SavedHost.ID
+  private var settings: StreamSettings
   private var request: StreamRequest
   private var settled: Timer?  // after the window changed its size
   private var showStatistics: Bool
-  private var sound: Bool  // whether it plays
-  private var soundObserver: NSObjectProtocol?
+  private var settingsObserver: NSObjectProtocol?
+  private var health = ConnectionHealth()
+  private var roundTrip: Double?  // guarded by `lock`
+  /// Where the window goes back to from being small.
+  private var small: (frame: NSRect, fullscreen: Bool)?
+  private var changingFullscreen = false
   private var bitrateKbps: UInt32 = 0  // guarded by `lock`
   private let title: String
   private var opened = false
@@ -48,24 +60,29 @@ final class StreamController: NSObject, NSWindowDelegate {
   private var finished = false
   private var awake: NSObjectProtocol?  // keeps the display on
 
-  init(
-    host: SavedHost, fingerprint: String, secret: String, settings: StreamSettings, onStarted: @escaping () -> Void,
+  @MainActor init(
+    host: SavedHost, fingerprint: String, secret: String, store: HostStore, onStarted: @escaping () -> Void,
     onCards: @escaping (String) -> Void,
     onEnded: @escaping (StreamFailure?) -> Void
   ) {
-    let screen = NSScreen.main ?? NSScreen.screens[0]
+    let settings = store.settings(for: host.id)
+    let place = Self.savedPlace(of: host.id)
+    let screen = place?.screen ?? NSScreen.main ?? NSScreen.screens[0]
+    let windowSize = place.map { NSWindow.contentRect(forFrameRect: $0.frame, styleMask: Self.style).size } ?? Self.windowSize(on: screen)
     self.settings = settings
+    self.store = store
+    self.host = host.id
     showStatistics = settings.statistics
-    sound = settings.sound
     title = host.name
     request = StreamRequest(
-      points: settings.fullscreen ? Self.fullscreenSize(of: screen) : Self.windowSize(on: screen), backingScale: screen.backingScaleFactor,
-      scale: Self.scale(settings), hertz: Self.hertz(of: screen), limitMbps: host.limitMbps ?? settings.limitMbps, mirror: settings.mirror)
+      points: settings.fullscreen ? Self.fullscreenSize(of: screen) : windowSize, backingScale: screen.backingScaleFactor,
+      scale: Self.scale(settings), hertz: Self.hertz(of: screen), limitMbps: settings.limitMbps, mirror: settings.mirror)
     connection = StreamConnection(address: host.address, fingerprint: fingerprint, secret: secret, request: request)
     clipboard = ClipboardSync(pasteboard: Self.pasteboard) { [connection] in connection.sendClipboard($0) }
     self.onEnded = onEnded
     super.init()
     Self.active = self
+    Launcher.shared.isStreaming = true
     connection.onStarted = { [weak self] in
       DispatchQueue.main.async {
         guard let self, !self.finished else { return }
@@ -87,18 +104,43 @@ final class StreamController: NSObject, NSWindowDelegate {
       }
     }
     connection.onMouseHeld = { [weak self] held in DispatchQueue.main.async { self?.input?.isWanted = held } }
-    if settings.clipboard { connection.onClipboard = { [weak self] text in DispatchQueue.main.async { self?.clipboard.receive(text) } } }
+    connection.onClipboard = { [weak self] text in
+      DispatchQueue.main.async { if let self, self.settings.clipboard { self.clipboard.receive(text) } }
+    }
 
     Self.log.notice("asking for \(self.request.screen, privacy: .public)")
     // The window is there before the first frame, which would otherwise be lost.
     DispatchQueue.main.async {
-      self.makeWindow(on: screen)
+      self.makeWindow(content: windowSize, frame: place?.frame)
       if !self.finished { self.connection.start() }
     }
   }
 
   /// Scaling the user chose for a virtual screen, or nil for that of this Mac.
   private static func scale(_ settings: StreamSettings) -> Double? { settings.scale == 0 ? nil : Double(settings.scale) / 100 }
+
+  private static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+  private static let smallest = NSSize(width: 320, height: 200)
+
+  /// Where the window of a host's last stream was, if a screen still shows that place.
+  private static func savedPlace(of host: SavedHost.ID) -> (screen: NSScreen, frame: NSRect)? {
+    guard let text = HostStore.defaults.string(forKey: HostStore.windowKey(host)) else { return nil }
+    let screens = NSScreen.screens
+    return WindowPlace.fit(NSRectFromString(text), into: screens.map(\.visibleFrame), smallest: smallest).map { (screens[$0.screen], $0.frame) }
+  }
+
+  /// Remember where the window is, unless it is fullscreen or small.
+  private func savePlace() {
+    guard let window, opened, small == nil, !changingFullscreen, !window.styleMask.contains(.fullScreen) else { return }
+    HostStore.defaults.set(NSStringFromRect(window.frame), forKey: HostStore.windowKey(host))
+  }
+
+  /// Show the stream's window, or the home page while it still connects.
+  @MainActor func bringToFront() {
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+    (opened ? window : HomeWindow.window)?.makeKeyAndOrderFront(nil)
+    NSApp.activate()
+  }
 
   /// Pictures per second that a screen can show.
   private static func hertz(of screen: NSScreen?) -> Int {
@@ -107,12 +149,14 @@ final class StreamController: NSObject, NSWindowDelegate {
   }
 
   /// Disconnect and close the window.
-  func close(done: @escaping () -> Void = {}) { finish(nil, done: done) }
+  @MainActor func close(done: @escaping () -> Void = {}) { finish(nil, done: done) }
 
   /// The connection dropped. The last picture stays up while it is being restored.
   private func pause() {
     guard !finished, opened else { return }
     reconnecting = true
+    health = ConnectionHealth()
+    view?.showWarning(false)
     input?.release()  // the host let go of everything too
     input?.isWanted = false  // it says so again
     showInputState()
@@ -127,10 +171,10 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   /// Keep the display on while the picture is in sight: watching the host does not count as using the Mac.
   private func updateAwake() {
-    let visible = window?.occlusionState.contains(.visible) == true
-    if visible, awake == nil, settings.keepAwake {
+    let wanted = settings.keepAwake && window?.occlusionState.contains(.visible) == true
+    if wanted, awake == nil {
       awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Showing a stream")
-    } else if !visible, let activity = awake {
+    } else if !wanted, let activity = awake {
       ProcessInfo.processInfo.endActivity(activity)
       awake = nil
     }
@@ -151,37 +195,33 @@ final class StreamController: NSObject, NSWindowDelegate {
     return CGSize(width: (whole.width * 0.75).rounded(), height: (whole.height * 0.75).rounded())
   }
 
-  private func makeWindow(on screen: NSScreen) {
-    let content = NSRect(origin: .zero, size: Self.windowSize(on: screen))
+  @MainActor private func makeWindow(content size: CGSize, frame: NSRect?) {
+    let content = NSRect(origin: .zero, size: size)
     guard let view = StreamView(frame: content) else { return finish(.message("Metal is not available on this Mac.")) }
-    let window = NSWindow(contentRect: content, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    let window = StreamWindow(contentRect: content, styleMask: Self.style, backing: .buffered, defer: false)
     window.title = title
     window.contentView = view
-    window.contentMinSize = NSSize(width: 320, height: 200)
+    window.contentMinSize = Self.smallest
     window.collectionBehavior = .fullScreenPrimary
     window.isReleasedWhenClosed = false
     window.delegate = self
     let input = InputCapture(
-      window: window, scrollSpeed: settings.scrollSpeed / 100, send: { [connection] in connection.send($0) },
-      onFullscreen: { [weak window] in window?.toggleFullScreen(nil) }, onDisconnect: { [weak self] in self?.close() },
-      onStatistics: { [weak self] in
-        guard let self else { return }
-        self.showStatistics.toggle()
-        self.view?.showStatistics(self.showStatistics ? "Measuring…" : nil)
-      }, onSound: { [weak self] in self?.toggleSound() }, onChange: { [weak self] in self?.showInputState() })
+      window: window, settings: settings, send: { [connection] in connection.send($0) }, onShortcut: { [weak self] in self?.perform($0) },
+      onChange: { [weak self] in self?.showInputState() })
     view.input = input
     view.cursor = hostCursor
+    view.onRestore = { [weak self] in self?.toggleSmall() }
     view.onMouse = { [connection] in connection.send($0) }
     self.input = input
-    window.center()
+    if let frame { window.setFrame(frame, display: false) } else { window.center() }
     self.window = window
     self.view = view
   }
 
-  private func show() {
+  @MainActor private func show() {
     guard let window, let view, let input else { return }
     opened = true
-    followSound()
+    followSettings()
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(view)
     NSApp.activate()
@@ -199,29 +239,61 @@ final class StreamController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// Turn the sound on or off, here and in the settings.
-  func toggleSound() { HostStore.defaults.set(!StreamSettings(HostStore.defaults).sound, forKey: StreamSettings.Key.sound) }
-
-  /// Play as loud as the settings say, also when they change.
-  private func followSound() {
-    let now = StreamSettings(HostStore.defaults)
-    sound = now.sound
-    audio.volume = now.volume / 100
-    if sound { audio.start() }
-    soundObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: HostStore.defaults, queue: .main) {
-      [weak self] _ in self?.soundChanged()
+  @MainActor private func perform(_ shortcut: InputCapture.Shortcut) {
+    switch shortcut {
+    case .release: break  // `InputCapture` does it
+    case .fullscreen: toggleFullscreen()
+    case .disconnect: close()
+    case .sound: toggleSound()
+    case .small: toggleSmall()
+    case .screenshot: takeScreenshot()
+    case .larger: changeScale(larger: true)
+    case .smaller: changeScale(larger: false)
+    case .statistics:
+      showStatistics.toggle()
+      if small == nil { view?.showStatistics(showStatistics ? "Measuring…" : nil) }
     }
   }
 
-  private func soundChanged() {
+  /// Turn the sound on or off, here and in the settings.
+  @MainActor func toggleSound() { store.setSound(!settings.sound, for: host) }
+
+  /// Make everything on a virtual screen larger or smaller, here and in the settings.
+  @MainActor func changeScale(larger: Bool) {
+    guard !request.mirror else { return tell("Scaling needs a virtual display") }
+    let now = settings.scale > 0 ? settings.scale : Int(((window?.backingScaleFactor ?? 2) * 100).rounded())
+    let next = StreamSettings.scale(after: now, larger: larger)
+    if next == now { tell("Window scaling \(now) %") } else { store.setScale(next, for: host) }
+  }
+
+  /// Follow the settings that can change during a stream. The display and the bitrate cannot.
+  @MainActor private func followSettings() {
+    settings = store.settings(for: host)
+    input?.settings = settings
+    audio.volume = settings.volume / 100
+    if settings.sound { audio.start() }
+    settingsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: HostStore.defaults, queue: .main) { [weak self] _ in
+      DispatchQueue.main.async { self?.settingsChanged() }  // later, as the store may be in the middle of its change
+    }
+  }
+
+  @MainActor private func settingsChanged() {
     guard !finished else { return }
-    let now = StreamSettings(HostStore.defaults)
-    audio.volume = now.volume / 100
-    guard now.sound != sound else { return }
-    sound = now.sound
-    if sound { audio.start() } else { audio.stop() }
-    // Other hints stay up until something changes, so they must not make way for this one.
-    if input?.capturing == true, !reconnecting { view?.showHint(sound ? "Sound on" : "Sound off   ⌃⌥⇧M turns it on", for: 2) } else { showInputState() }
+    let before = settings
+    settings = store.settings(for: host)
+    guard settings != before else { return }
+    input?.settings = settings
+    audio.volume = settings.volume / 100
+    updateAwake()
+    if !settings.warning { view?.showWarning(false) }
+    if settings.scale != before.scale, !request.mirror {
+      resized()
+      tell(settings.scale == 0 ? "Window scaling like this Mac" : "Window scaling \(settings.scale) %")
+    }
+    if settings.sound != before.sound {
+      if settings.sound { audio.start() } else { audio.stop() }
+      tell(settings.sound ? "Sound on" : "Sound off   ⌃⌥⇧M turns it on")
+    }
   }
 
   private func checkClipboard() { if settings.clipboard { clipboard.check() } }
@@ -234,10 +306,10 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   /// Tell the host once the window keeps its size and screen, as each change takes the host a moment.
   private func resized() {
-    guard opened else { return }
+    guard opened, small == nil else { return }
     settled?.invalidate()
     settled = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in
-      guard let self, let window = self.window, let view = self.view, !window.isMiniaturized else { return }
+      guard let self, let window = self.window, let view = self.view, !window.isMiniaturized, self.small == nil, !self.changingFullscreen else { return }
       self.request = StreamRequest(
         visit: self.request.visit, points: view.bounds.size, backingScale: window.backingScaleFactor, scale: Self.scale(self.settings),
         hertz: Self.hertz(of: window.screen), limitMbps: self.request.limitMbps, mirror: self.request.mirror)
@@ -246,6 +318,117 @@ final class StreamController: NSObject, NSWindowDelegate {
   }
 
   func windowWillClose(_: Notification) { finish(nil) }
+
+  // MARK: Fullscreen and small
+
+  func windowWillEnterFullScreen(_: Notification) {
+    savePlace()
+    changingFullscreen = true
+  }
+
+  func windowWillExitFullScreen(_: Notification) { changingFullscreen = true }
+
+  func windowDidEnterFullScreen(_: Notification) {
+    changingFullscreen = false
+    resized()
+  }
+
+  func windowDidExitFullScreen(_: Notification) {
+    changingFullscreen = false
+    if small != nil { shrink() } else { resized() }
+  }
+
+  func windowDidFailToEnterFullScreen(_: NSWindow) {
+    changingFullscreen = false
+    resized()
+  }
+
+  func windowDidFailToExitFullScreen(_: NSWindow) {
+    changingFullscreen = false
+    small = nil
+    input?.isViewOnly = false
+  }
+
+  private func toggleFullscreen() {
+    guard !changingFullscreen else { return }
+    if small != nil { toggleSmall() }
+    if !changingFullscreen { window?.toggleFullScreen(nil) }  // it may be on its way back there
+  }
+
+  /// Turn the window into a small one above all others, only to watch, or back. The host's screen keeps its size meanwhile.
+  func toggleSmall() {
+    guard opened, !changingFullscreen, let window, let view, let input else { return }
+    if let before = small {
+      small = nil
+      window.level = .normal
+      window.collectionBehavior = .fullScreenPrimary
+      window.styleMask = Self.style
+      window.contentResizeIncrements = NSSize(width: 1, height: 1)  // ends the fixed shape
+      window.contentMinSize = Self.smallest
+      window.setFrame(before.frame, display: true)
+      window.makeFirstResponder(view)
+      input.isViewOnly = false
+      if window.isKeyWindow, !reconnecting { input.start() }
+      window.invalidateCursorRects(for: view)
+      if showStatistics { view.showStatistics("Measuring…") }
+      showInputState()
+      if before.fullscreen { window.toggleFullScreen(nil) } else { resized() }  // the scaling may have changed
+      return
+    }
+    savePlace()
+    let fullscreen = window.styleMask.contains(.fullScreen)
+    small = (window.frame, fullscreen)
+    settled?.invalidate()
+    input.isViewOnly = true
+    if fullscreen { window.toggleFullScreen(nil) } else { shrink() }  // the first shrinks it once it is out of there
+  }
+
+  private func shrink() {
+    guard let window, let view, let screen = window.screen ?? NSScreen.main else { return }
+    small?.frame = window.frame
+    let picture = view.picture.width > 0 ? view.picture : view.bounds.size
+    let size = NSSize(width: 480, height: (480 * picture.height / max(1, picture.width)).rounded())
+    let area = screen.visibleFrame
+    window.styleMask = [.borderless, .resizable]
+    window.contentMinSize = NSSize(width: 160, height: 90)
+    window.contentAspectRatio = picture
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.setFrame(NSRect(x: area.maxX - size.width - 20, y: area.minY + 20, width: size.width, height: size.height), display: true)
+    window.makeFirstResponder(view)
+    window.invalidateCursorRects(for: view)
+    view.showStatistics(nil)
+    view.showWarning(false)
+    showInputState()
+  }
+
+  // MARK: Screenshot
+
+  /// Copy the picture in its full size, or save it on the desktop.
+  func takeScreenshot() {
+    guard let image = view?.snapshot() else { return }
+    let toFile = settings.screenshotFile
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+      DispatchQueue.main.async {
+        guard let self, !self.finished else { return }
+        guard let png else { return self.tell("The screenshot failed") }
+        guard toFile else {
+          Self.pasteboard.clearContents()
+          return self.tell(Self.pasteboard.setData(png, forType: .png) ? "Screenshot copied" : "The screenshot failed")
+        }
+        let time = Date().formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) at \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits).\(second: .twoDigits)", timeZone: .current, calendar: .current))
+        let file = URL.desktopDirectory.appending(path: "hyprbeam \(time).png")
+        do {
+          try png.write(to: file, options: .withoutOverwriting)
+          self.tell("Screenshot saved on the desktop")
+        } catch {
+          Self.log.error("no screenshot: \(error.localizedDescription, privacy: .public)")
+          self.tell("The screenshot could not be saved on the desktop")
+        }
+      }
+    }
+  }
 
   func windowDidBecomeKey(_: Notification) {
     guard !reconnecting else { return }  // `resume()` catches up
@@ -279,8 +462,18 @@ final class StreamController: NSObject, NSWindowDelegate {
 
   private static let askedForSystemKeys = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
 
+  /// Show a short message. Other hints stay up until something changes, so they do not make way for it.
+  private func tell(_ text: String) {
+    if small != nil || (input?.capturing == true && !reconnecting) { view?.showHint(text, for: 2) } else { showInputState() }
+  }
+
   private func showInputState() {
     guard let input else { return }
+    if small != nil {
+      window?.title = title
+      view?.showHint(reconnecting ? "Reconnecting…" : "Double-click to go back", for: reconnecting ? nil : 4)
+      return
+    }
     if reconnecting {
       window?.title = "\(title) – reconnecting…"
       view?.showHint("Connection lost. Reconnecting…   ⌃⌥⇧Q disconnect", for: nil)
@@ -289,18 +482,22 @@ final class StreamController: NSObject, NSWindowDelegate {
     let hint = !input.capturing ? "click to control" : input.hasSystemKeys ? "⌃⌥⇧R releases the keyboard" : "⌃⌥⇧R releases the keyboard, system shortcuts stay on the Mac"
     window?.title = "\(title) – \(hint)"
     // The title is out of sight in fullscreen.
-    view?.showHint("⌃⌥⇧Q disconnect   ⌃⌥⇧F fullscreen   ⌃⌥⇧S statistics   ⌃⌥⇧M \(sound ? "mute" : "unmute")   ⌃⌥⇧R \(input.capturing ? "release" : "use") keyboard", for: input.capturing ? 5 : nil)
+    view?.showHint(
+      "⌃⌥⇧ with   Q disconnect   F fullscreen   P small window   M \(settings.sound ? "mute" : "unmute")   C screenshot   S statistics   R \(input.capturing ? "release" : "use") keyboard",
+      for: input.capturing ? 5 : nil)
   }
 
-  private func finish(_ reason: StreamFailure?, done: @escaping () -> Void = {}) {
+  @MainActor private func finish(_ reason: StreamFailure?, done: @escaping () -> Void = {}) {
     guard !finished else { return done() }
+    savePlace()
     finished = true
     Self.active = nil
+    Launcher.shared.isStreaming = false
     timer?.invalidate()
     timer = nil
     settled?.invalidate()
-    if let soundObserver { NotificationCenter.default.removeObserver(soundObserver) }
-    soundObserver = nil
+    if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
+    settingsObserver = nil
     audio.stop()
     input?.stop()
     input = nil
@@ -322,6 +519,7 @@ final class StreamController: NSObject, NSWindowDelegate {
     let clock = connection.clock
     lock.withLock {
       bitrateKbps = frame.bitrateKbps
+      roundTrip = clock.roundTrip
       stats.received += 1
       stats.bytes += frame.payload.count
       stats.decode.append(decoded - begin)
@@ -342,9 +540,9 @@ final class StreamController: NSObject, NSWindowDelegate {
   }
 
   private func report() {
-    let (last, limit) = lock.withLock {
+    let (last, limit, roundTrip) = lock.withLock {
       defer { stats = Stats() }
-      return (stats, bitrateKbps)
+      return (stats, bitrateKbps, roundTrip)
     }
     func ms(_ values: [Double], _ part: Double) -> String {
       let sorted = values.sorted()
@@ -363,7 +561,10 @@ final class StreamController: NSObject, NSWindowDelegate {
     let offset = "\(ms(last.offset, 0.05)) to \(ms(last.offset, 0.95))"
     let sound = audio.queue.report()
     let picture = view?.picture ?? .zero
-    if showStatistics { view?.showStatistics("\(Int(picture.width)) × \(Int(picture.height)), \(line), sound \(sound.bufferedFrames / 48) ms behind") }
+    let ages = last.latency.sorted()
+    health.add(latency: ages.isEmpty ? nil : ages[ages.count / 2], roundTrip: roundTrip, gaps: settings.sound ? sound.gaps : 0)
+    view?.showWarning(settings.warning && health.isBad && small == nil && !reconnecting)
+    if showStatistics, small == nil { view?.showStatistics("\(Int(picture.width)) × \(Int(picture.height)), \(line), sound \(sound.bufferedFrames / 48) ms behind") }
     seconds += 1
     if seconds % 5 == 0, last.received > 0 { connection.send("stats \(line)") }  // for whoever looks at the host
     let heard = "audio delay \(sound.bufferedFrames / 48) of \(sound.targetFrames / 48) ms, \(sound.gaps) gaps, \(sound.skips) skips"
