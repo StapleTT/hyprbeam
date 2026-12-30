@@ -15,11 +15,15 @@ final class HostStore {
     #endif
   }()
 
+  static let shared = HostStore()
+
   private(set) var hosts: [SavedHost] = [] {
     didSet { Self.defaults.set(try? JSONEncoder().encode(hosts), forKey: "hosts") }
   }
   /// Addresses that answered last time.
   private(set) var online: Set<HostAddress> = []
+  /// Whether `online` is known.
+  private(set) var isChecked = false
   /// Hosts that were just woken and may still need a moment.
   private(set) var waking: Set<SavedHost.ID> = []
   @ObservationIgnored private var wakes: [SavedHost.ID: Task<Void, Never>] = [:]  // each ends the waking of a host
@@ -41,16 +45,10 @@ final class HostStore {
 
   /// Save a host after pairing, or update the one it was paired as. Returns nil when the keychain refused the secret.
   func save(_ host: SavedHost, paired result: PairingClient.Result) -> SavedHost? {
-    var host = host
+    let new = host
     // The user may add an address that is already here.
-    if let known = hosts.first(where: { $0.id == host.id || $0.address == host.address }) {
-      if known.id != host.id {
-        host.name = known.name
-        host.limitMbps = known.limitMbps
-        host.wake = known.wake
-      }
-      host.id = known.id
-    }
+    var host = hosts.first { $0.id == new.id } ?? hosts.first { $0.address == new.address } ?? new
+    if host.id == new.id { (host.name, host.address) = (new.name, new.address) }
     host.fingerprint = result.fingerprint
     guard Keychain.save(result.secret, for: host.id) else { return nil }
     if let index = hosts.firstIndex(where: { $0.id == host.id }) { hosts[index] = host } else { hosts.append(host) }
@@ -63,10 +61,49 @@ final class HostStore {
     hosts[index].name = name
   }
 
-  func setLimit(_ mbps: Int?, for host: SavedHost) {
-    guard let index = hosts.firstIndex(where: { $0.id == host.id }) else { return }
-    hosts[index].limitMbps = mbps
+  /// Change what is saved about a host.
+  func update(_ id: SavedHost.ID, _ change: (inout SavedHost) -> Void) {
+    guard let index = hosts.firstIndex(where: { $0.id == id }) else { return }
+    var host = hosts[index]
+    change(&host)
+    if host != hosts[index] { hosts[index] = host }
   }
+
+  /// Give a host another address. It stays paired, as it still has to show the certificate of the pairing. Returns false when another one has it.
+  func setAddress(_ address: HostAddress, for host: SavedHost) -> Bool {
+    guard !hosts.contains(where: { $0.id != host.id && $0.address == address }) else { return false }
+    update(host.id) { $0.address = address }
+    return true
+  }
+
+  /// Move a host by one place.
+  func move(_ host: SavedHost, earlier: Bool) {
+    guard let index = hosts.firstIndex(where: { $0.id == host.id }) else { return }
+    let other = earlier ? index - 1 : index + 1
+    if hosts.indices.contains(other) { hosts.swapAt(index, other) }
+  }
+
+  /// The settings for a stream from a host.
+  func settings(for id: SavedHost.ID) -> StreamSettings {
+    let usual = StreamSettings(Self.defaults)
+    return hosts.first { $0.id == id }.map(usual.with) ?? usual
+  }
+
+  /// Turn sound on or off, for the host alone if it has a setting of its own.
+  func setSound(_ on: Bool, for id: SavedHost.ID) {
+    if hosts.first(where: { $0.id == id })?.sound != nil { update(id) { $0.sound = on } } else { Self.defaults.set(on, forKey: StreamSettings.Key.sound) }
+  }
+
+  /// The same for the scaling in percent.
+  func setScale(_ percent: Int, for id: SavedHost.ID) {
+    if hosts.first(where: { $0.id == id })?.scale != nil { update(id) { $0.scale = percent } } else { Self.defaults.set(percent, forKey: StreamSettings.Key.scale) }
+  }
+
+  /// Under which the place of a host's window is saved.
+  nonisolated static func windowKey(_ id: SavedHost.ID) -> String { "window.\(id.uuidString)" }
+  /// Under which the ID of the host is saved that the app connects to when it starts.
+  nonisolated static let launchKey = "launchHost"
+  nonisolated static let menuBarKey = "menuBar"
 
   /// Keep what is needed to wake a host, see `SavedHost.wake`.
   func setWake(_ cards: String, for host: SavedHost) {
@@ -89,10 +126,13 @@ final class HostStore {
   func remove(_ host: SavedHost) {
     Keychain.delete(host.id)
     hosts.removeAll { $0.id == host.id }
+    Self.defaults.removeObject(forKey: Self.windowKey(host.id))
+    if Self.defaults.string(forKey: Self.launchKey) == host.id.uuidString { Self.defaults.removeObject(forKey: Self.launchKey) }
   }
 
   /// Keep `online` current until cancelled.
   func watch() async {
+    defer { isChecked = false }
     while !Task.isCancelled {
       let addresses = Set(hosts.map(\.address))
       let answered = await withTaskGroup(of: HostAddress?.self) { group in
@@ -100,6 +140,7 @@ final class HostStore {
         return await group.reduce(into: Set<HostAddress>()) { if let address = $1 { $0.insert(address) } }
       }
       if online != answered { online = answered }
+      if !isChecked { isChecked = true }
       try? await Task.sleep(for: .seconds(4))
     }
   }

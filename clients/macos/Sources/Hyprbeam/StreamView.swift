@@ -1,6 +1,7 @@
 import AppKit
 import Metal
 import QuartzCore
+import VideoToolbox
 import HyprbeamCore
 
 /// Draws the newest decoded picture at the next refresh of the screen.
@@ -32,6 +33,8 @@ final class StreamView: NSView {
 
   var input: InputCapture?
   var onMouse: (String) -> Void = { _ in }
+  /// A double click while the stream is only watched.
+  var onRestore: () -> Void = {}
   /// Cursor over the picture, which follows the one on the host.
   var cursor = NSCursor.arrow {
     didSet { if cursor != oldValue { window?.invalidateCursorRects(for: self) } }
@@ -50,6 +53,7 @@ final class StreamView: NSView {
   private var drawing = false  // guarded by `lock`
   private var drawableSize = CGSize.zero  // guarded by `lock`
   private var pictureSize = CGSize.zero  // of the newest picture; guarded by `lock`
+  private var newest: CVPixelBuffer?  // guarded by `lock`
   private var clock = SwapClock()  // guarded by `lock`
   private var synced = false  // whether macOS keeps swaps from tearing; guarded by `lock`
   private var refreshes: CADisplayLink?
@@ -125,10 +129,19 @@ final class StreamView: NSView {
     let idle = lock.withLock {
       pictures.add(picture, at: CACurrentMediaTime(), presented: picture.captured, period: clock.period)
       pictureSize = CGSize(width: CVPixelBufferGetWidth(picture.pixels), height: CVPixelBufferGetHeight(picture.pixels))
+      newest = picture.pixels
       defer { drawing = true }
       return !drawing
     }
     if idle { renderQueue.async { self.drawAll() } }
+  }
+
+  /// The newest picture in its full size, with the colors it has on screen.
+  func snapshot() -> CGImage? {
+    guard let pixels = lock.withLock({ newest }) else { return nil }
+    var image: CGImage?
+    VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image)
+    return CGColorSpace(name: CGColorSpace.sRGB).flatMap { image?.copy(colorSpace: $0) }  // `shader` takes the numbers as sRGB too
   }
 
   private func drawAll() {
@@ -205,6 +218,7 @@ final class StreamView: NSView {
 
   private var hint: NSTextField?
   private var statistics: NSTextField?
+  private var warning: NSTextField?
 
   /// Show a line at the top of the picture, for some seconds or until the next one.
   func showHint(_ text: String, for seconds: Double?) {
@@ -213,6 +227,18 @@ final class StreamView: NSView {
     NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: centerXAnchor), label.topAnchor.constraint(equalTo: topAnchor, constant: 48)])
     hint = label
     if let seconds { DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { label.removeFromSuperview() } }
+  }
+
+  /// Tell that the connection is bad, or stop that.
+  func showWarning(_ shown: Bool) {
+    guard shown != (warning != nil) else { return }
+    warning?.removeFromSuperview()
+    warning = nil
+    guard shown else { return }
+    let label = makeLabel("Slow connection", font: .systemFont(ofSize: 12, weight: .semibold))
+    label.textColor = .systemOrange
+    NSLayoutConstraint.activate([label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12), label.topAnchor.constraint(equalTo: topAnchor, constant: 12)])
+    warning = label
   }
 
   /// Show measurements in the corner, or nothing.
@@ -250,12 +276,20 @@ final class StreamView: NSView {
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
   }
 
-  override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
+  private var isViewOnly: Bool { input?.isViewOnly == true }
+
+  override func resetCursorRects() { addCursorRect(bounds, cursor: isViewOnly ? .arrow : cursor) }
 
   private func move(_ event: NSEvent) {
-    if input?.isPointerHeld == true {
-      // ponytail: with the Mac's acceleration; CGEvent has fields without it if somebody misses them
-      if event.deltaX != 0 || event.deltaY != 0 { onMouse(InputMessage.push(right: event.deltaX, down: event.deltaY)) }
+    guard let input, !input.isViewOnly else { return }
+    if input.isPointerHeld {
+      var (right, down) = (event.deltaX, event.deltaY)
+      if input.settings.rawPointer, let raw = event.cgEvent {
+        let (x, y) = (raw.getDoubleValueField(.eventUnacceleratedPointerMovementX), raw.getDoubleValueField(.eventUnacceleratedPointerMovementY))
+        if x != 0 || y != 0 { (right, down) = (x, y) }  // not every device has them
+      }
+      let speed = input.settings.pointerSpeed / 100
+      if right != 0 || down != 0 { onMouse(InputMessage.push(right: right * speed, down: down * speed)) }
       return
     }
     let point = convert(event.locationInWindow, from: nil)
@@ -277,7 +311,10 @@ final class StreamView: NSView {
   override func mouseDragged(with event: NSEvent) { move(event) }
   override func rightMouseDragged(with event: NSEvent) { move(event) }
   override func otherMouseDragged(with event: NSEvent) { move(event) }
-  override func mouseDown(with event: NSEvent) { press(1, true, event) }
+  override func mouseDown(with event: NSEvent) {
+    guard isViewOnly else { return press(1, true, event) }
+    if event.clickCount == 2 { onRestore() } else { window?.performDrag(with: event) }
+  }
   override func mouseUp(with event: NSEvent) { press(1, false, event) }
   override func rightMouseDown(with event: NSEvent) { press(3, true, event) }
   override func rightMouseUp(with event: NSEvent) { press(3, false, event) }

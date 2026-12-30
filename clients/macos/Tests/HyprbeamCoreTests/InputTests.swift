@@ -40,11 +40,35 @@ final class InputTests: XCTestCase {
     XCTAssertNil(state.releaseAll())
   }
 
+  func testModifiersCanBeOthersOnTheHost() {
+    var state = InputState(modifiers: Modifiers(command: .control, option: .super))
+    XCTAssertEqual(state.key(55, down: true), "press 29 1")
+    XCTAssertNil(state.key(59, down: true))  // Control is the same key there
+    XCTAssertNil(state.key(55, down: false))
+    XCTAssertEqual(state.key(59, down: false), "press 29 0")
+    XCTAssertEqual(state.key(61, down: true), "press 126 1")
+    XCTAssertEqual(state.releaseAll(), "release")
+    XCTAssertEqual(state.key(54, down: true), "press 97 1")  // still
+  }
+
+  func testKnowsTheShortcutsOfTheMac() {
+    XCTAssertTrue(MacShortcut.switcher.matches(48, [.maskCommand, .maskNonCoalesced]))
+    XCTAssertTrue(MacShortcut.switcher.matches(48, [.maskCommand, .maskShift]))
+    XCTAssertFalse(MacShortcut.switcher.matches(48, .maskAlternate))
+    XCTAssertTrue(MacShortcut.spotlight.matches(49, .maskCommand))
+    XCTAssertFalse(MacShortcut.spotlight.matches(49, []))
+    XCTAssertTrue(MacShortcut.screenshots.matches(21, [.maskCommand, .maskShift, .maskControl]))
+    XCTAssertFalse(MacShortcut.screenshots.matches(21, .maskCommand))
+    XCTAssertTrue(MacShortcut.spaces.matches(123, [.maskControl, .maskNumericPad, .maskSecondaryFn]))
+    XCTAssertFalse(MacShortcut.spaces.matches(123, .maskCommand))
+  }
+
   func testWheelsAndFingersScroll() {
     let state = InputState()
     XCTAssertNil(state.scroll(right: 0, down: 0, fingers: true, speed: 1))
     XCTAssertEqual(state.scroll(right: -10, down: 5, fingers: true, speed: 2), "scroll -0.2 0.1")
-    XCTAssertEqual(state.scroll(right: 0, down: 1, fingers: false, speed: 2), "scroll 0.0 1.0")
+    XCTAssertEqual(state.scroll(right: 0, down: 1, fingers: false, speed: 2), "scroll 0.0 2.0")
+    XCTAssertEqual(state.scroll(right: 0, down: 1, fingers: false, speed: -1), "scroll 0.0 -1.0")
   }
 
   func testMousePositionFollowsThePicture() {

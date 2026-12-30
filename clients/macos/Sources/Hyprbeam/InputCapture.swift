@@ -13,6 +13,10 @@ final class InputCapture {
     case disconnect = 12  // Q
     case statistics = 1  // S
     case sound = 46  // M
+    case small = 35  // P
+    case screenshot = 8  // C
+    case larger = 24  // =
+    case smaller = 27  // -
   }
 
   private(set) var capturing = false {
@@ -30,31 +34,37 @@ final class InputCapture {
   var hasSystemKeys: Bool { tap != nil }
 
   private let send: (String) -> Void
-  private let onFullscreen: () -> Void
-  private let onDisconnect: () -> Void
-  private let onStatistics: () -> Void
-  private let onSound: () -> Void
+  /// For every shortcut but `release`, which is handled here.
+  private let onShortcut: (Shortcut) -> Void
   private let onChange: () -> Void
-  private let scrollSpeed: Double
   private weak var window: NSWindow?
   private var holding: Timer?
-  private var state = InputState()
+  private var state: InputState
+  /// A shortcut of the Mac was pressed, which goes on until its modifiers are up.
+  private var passing = false
+  /// How input works. Whatever is held is let go when that changes.
+  var settings: StreamSettings {
+    didSet {
+      guard settings.modifiers != state.modifiers else { return }
+      state.releaseAll().map(send)
+      state.modifiers = settings.modifiers
+    }
+  }
+  /// The stream is only watched, so nothing goes to the host.
+  var isViewOnly = false { didSet { if isViewOnly { release() } } }
   private var monitor: Any?
   private var tap: CFMachPort?
   private var tapSource: CFRunLoopSource?
 
-  /// - Parameter scrollSpeed: Speed of trackpad scrolling, 1 for the normal one.
   init(
-    window: NSWindow, scrollSpeed: Double, send: @escaping (String) -> Void, onFullscreen: @escaping () -> Void, onDisconnect: @escaping () -> Void,
-    onStatistics: @escaping () -> Void, onSound: @escaping () -> Void, onChange: @escaping () -> Void
+    window: NSWindow, settings: StreamSettings, send: @escaping (String) -> Void, onShortcut: @escaping (Shortcut) -> Void,
+    onChange: @escaping () -> Void
   ) {
     self.window = window
-    self.scrollSpeed = scrollSpeed
+    self.settings = settings
+    state = InputState(modifiers: settings.modifiers)
     self.send = send
-    self.onFullscreen = onFullscreen
-    self.onDisconnect = onDisconnect
-    self.onStatistics = onStatistics
-    self.onSound = onSound
+    self.onShortcut = onShortcut
     self.onChange = onChange
     // The host lets go of everything after a second without a word, in case the connection died.
     holding = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
@@ -66,7 +76,11 @@ final class InputCapture {
     }
   }
 
-  func start() { capturing = true }
+  func start() {
+    guard !isViewOnly else { return }
+    passing = false
+    capturing = true
+  }
 
   private func holdPointer() {
     let holds = isWanted && capturing
@@ -79,6 +93,7 @@ final class InputCapture {
   /// Give the keyboard back to the Mac and let go of everything held on the host.
   func release() {
     capturing = false
+    passing = false
     state.releaseAll().map(send)
   }
 
@@ -126,32 +141,30 @@ final class InputCapture {
     guard NSApp.isActive, let window, window.isKeyWindow else { return false }
     let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     let flags = event.flags
+    if passing {
+      // The Mac also needs to know when the modifiers are up, as Command-Tab ends with that.
+      if type == .flagsChanged, flags.isDisjoint(with: [.maskCommand, .maskShift, .maskControl, .maskAlternate]) { passing = false }
+      return false
+    }
     if type == .keyDown, flags.isSuperset(of: [.maskControl, .maskAlternate, .maskShift]) {
       let first = event.getIntegerValueField(.keyboardEventAutorepeat) == 0
-      switch Shortcut(rawValue: code) {
-      case .release:
-        if first { capturing ? release() : start() }
-        return true
-      case .fullscreen:
-        if first {
-          state.releaseAll().map(send)
-          onFullscreen()
+      if let shortcut = Shortcut(rawValue: code) {
+        guard first else { return true }
+        if shortcut == .release {
+          capturing ? release() : start()
+        } else {
+          if shortcut == .fullscreen { state.releaseAll().map(send) }
+          DispatchQueue.main.async { self.onShortcut(shortcut) }  // disconnecting stops this event tap
         }
         return true
-      case .disconnect:
-        if first { DispatchQueue.main.async(execute: onDisconnect) }  // it stops this event tap
-        return true
-      case .statistics:
-        if first { onStatistics() }
-        return true
-      case .sound:
-        if first { onSound() }
-        return true
-      case nil:
-        break
       }
     }
     guard capturing, KeyMap.code(code) != nil else { return false }
+    if type == .keyDown, settings.macShortcuts.contains(where: { $0.matches(code, flags) }) {
+      state.releaseAll().map(send)
+      passing = true
+      return false
+    }
 
     if code == KeyMap.capsLock {
       // macOS reports a change of the lock, not a press and a release.
@@ -165,11 +178,15 @@ final class InputCapture {
   }
 
   func button(_ button: Int, down: Bool) {
+    guard !isViewOnly else { return }
     if down, !capturing { start() }
     state.button(button, down: down).map(send)
   }
 
   func scroll(_ event: NSEvent) {
-    state.scroll(right: -event.scrollingDeltaX, down: -event.scrollingDeltaY, fingers: event.hasPreciseScrollingDeltas, speed: scrollSpeed).map(send)
+    guard !isViewOnly else { return }
+    let fingers = event.hasPreciseScrollingDeltas
+    let speed = (fingers ? settings.scrollSpeed : settings.wheelSpeed) / (settings.reverseScroll ? -100 : 100)
+    state.scroll(right: -event.scrollingDeltaX, down: -event.scrollingDeltaY, fingers: fingers, speed: speed).map(send)
   }
 }

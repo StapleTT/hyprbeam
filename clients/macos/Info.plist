@@ -13,6 +13,7 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>hyprbeam finds and connects to your PCs on the local network.</string>
   <key>NSBonjourServices</key><array><string>_hyprbeam._tcp</string></array>
+  <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>hyprbeam host</string><key>CFBundleURLSchemes</key><array><string>hyprbeam</string></array></dict></array>
   <!-- Hosts use self-signed certificates. Pairing pins them, which is stricter than the system check this turns off. -->
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict>

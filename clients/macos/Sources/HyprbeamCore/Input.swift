@@ -68,23 +68,83 @@ public enum KeyMap {
   ]
 }
 
+/// A modifier key on the host.
+public enum HostModifier: String, CaseIterable {
+  case `super`, control, alt
+
+  /// The keys on the left and on the right.
+  var codes: (left: Int, right: Int) {
+    switch self {
+    case .super: (125, 126)
+    case .control: (29, 97)
+    case .alt: (56, 100)
+    }
+  }
+}
+
+/// What the Mac's modifier keys are on the host. Two of them may be the same.
+public struct Modifiers: Equatable {
+  public var command = HostModifier.super, option = HostModifier.alt, control = HostModifier.control
+
+  public init(command: HostModifier = .super, option: HostModifier = .alt, control: HostModifier = .control) {
+    (self.command, self.option, self.control) = (command, option, control)
+  }
+
+  func code(_ macCode: UInt16) -> Int? {
+    switch macCode {
+    case 55: command.codes.left
+    case 54: command.codes.right
+    case 58: option.codes.left
+    case 61: option.codes.right
+    case 59: control.codes.left
+    case 62: control.codes.right
+    default: KeyMap.code(macCode)
+    }
+  }
+}
+
+/// Shortcuts of macOS that the user may keep on the Mac.
+public enum MacShortcut: String, CaseIterable {
+  case switcher, spotlight, screenshots, spaces
+
+  /// Whether this is the shortcut for a key and the modifiers held with it.
+  public func matches(_ macCode: UInt16, _ held: CGEventFlags) -> Bool {
+    let held = held.intersection([.maskCommand, .maskShift, .maskControl, .maskAlternate])
+    switch self {
+    case .switcher: return macCode == 48 && held.subtracting(.maskShift) == .maskCommand  // Tab
+    case .spotlight: return macCode == 49 && held == .maskCommand  // Space
+    case .screenshots: return [20, 21, 23].contains(macCode) && held.subtracting(.maskControl) == [.maskCommand, .maskShift]  // 3 4 5
+    case .spaces: return [123, 124, 125, 126].contains(macCode) && held == .maskControl  // arrows
+    }
+  }
+}
+
 /// Remembers what is held on the host, so nothing stays pressed when capture ends.
 public struct InputState {
-  private var keys: Set<UInt16> = []
+  private var keys: [UInt16: Int] = [:]  // with what each is on the host
   private var buttons: Set<Int> = []
   /// Points of a trackpad that count as one notch of a wheel, as in browsers.
   private static let notch = 100.0
 
-  public init() {}
+  /// Change it only while nothing is held.
+  public var modifiers: Modifiers
+
+  public init(modifiers: Modifiers = Modifiers()) { self.modifiers = modifiers }
 
   /// Whether something is held on the host.
   public var holding: Bool { !keys.isEmpty || !buttons.isEmpty }
 
   /// Message for a key change; nil when it is a repeat, unmapped, or a release of a key the host never got.
   public mutating func key(_ macCode: UInt16, down: Bool) -> String? {
-    guard let code = KeyMap.code(macCode) else { return nil }
-    let changed = down ? keys.insert(macCode).inserted : keys.remove(macCode) != nil
-    return changed ? InputMessage.key(code, down: down) : nil  // the host repeats held keys itself
+    guard let code = modifiers.code(macCode) else { return nil }
+    if down {
+      guard keys[macCode] == nil else { return nil }  // the host repeats held keys itself
+      defer { keys[macCode] = code }
+      return keys.values.contains(code) ? nil : InputMessage.key(code, down: true)
+    }
+    // Two keys of the Mac can be the same one on the host, which is held until both are up.
+    guard keys.removeValue(forKey: macCode) != nil, !keys.values.contains(code) else { return nil }
+    return InputMessage.key(code, down: false)
   }
 
   /// Message for a mouse button: 1 left, 2 middle, 3 right, 4 and 5 side.
@@ -94,16 +154,16 @@ public struct InputState {
     return changed ? message : nil
   }
 
-  /// Message for a scroll in points of a trackpad or notches of a wheel.
+  /// Message for a scroll in points of a trackpad or notches of a wheel. A negative speed reverses it.
   public func scroll(right: Double, down: Double, fingers: Bool, speed: Double) -> String? {
     guard right != 0 || down != 0 else { return nil }
-    let factor = fingers ? speed / Self.notch : 1
+    let factor = fingers ? speed / Self.notch : speed
     return InputMessage.scroll(right: right * factor, down: down * factor)
   }
 
   /// Message that releases everything still held.
   public mutating func releaseAll() -> String? {
-    defer { self = InputState() }
+    defer { self = InputState(modifiers: modifiers) }
     return holding ? InputMessage.release : nil
   }
 }
